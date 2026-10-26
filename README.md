@@ -1,7 +1,7 @@
 # Stream Function Solver
 
 Implementation of *A Stream Function Solver for Liquid Simulations* (R. Ando, N. Thuerey,
-C. Wojtan, ACM TOG 34(4), SIGGRAPH 2015) for the Physically-Based Simulation course.
+C. Wojtan, ACM TOG 34(4), SIGGRAPH 2015) for the Physically-Based Simulation course. 
 
 ## Requirements
 
