@@ -1,0 +1,25 @@
+---
+Language: Cpp
+BasedOnStyle: Google
+IndentWidth: 4
+ColumnLimit: 100
+AccessModifierOffset: -4
+DerivePointerAlignment: false
+FixNamespaceComments: false
+PointerAlignment: Left
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+IncludeBlocks: Regroup
+IncludeCategories:
+  # 1. C++ standard library
+  - Regex: '^<[a-z_]+>$'
+    Priority: 1
+  # 2. Third-party libraries
+  - Regex: '^<.*>$'
+    Priority: 2
+  # 3. This project
+  - Regex: '^"(core|app)/'
+    Priority: 3
+  - Regex: '.*'
+    Priority: 4

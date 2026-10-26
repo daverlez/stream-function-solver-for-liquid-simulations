@@ -1,0 +1,10 @@
+include(GoogleTest)
+
+add_executable(sfs_tests
+    core/test_simulation.cpp
+)
+
+target_link_libraries(sfs_tests PRIVATE sfs::core GTest::gtest_main)
+
+sfs_configure_target(sfs_tests)
+gtest_discover_tests(sfs_tests)
