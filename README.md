@@ -90,4 +90,3 @@ Formatting is defined in `.clang-format` (Google-based, 4-space indent, 100 colu
 `camelCase` for functions and variables, an `m_` prefix for private members (`m_time`), and
 everything inside `namespace sfs`.
 
-test commit
