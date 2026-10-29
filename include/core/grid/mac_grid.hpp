@@ -16,11 +16,25 @@ namespace sfs {
  *    - (0, i, j, k) is the left face of the cell                                                *
  *    - (0, i+1, j, k) is the right face of the cell                                             *
  *    Along an axis there is one more face than there are cells, so the x-faces have resolution  *
- *    (nx+1, ny, nz), and similarly for the other axis.                                          *
+ *    (nx+1, ny, nz), and similarly for the other axes.                                          *
+ *
+ *  - Node (i, j, k) is the low corner of cell (i, j, k). There are (nx+1, ny+1, nz+1) of them.
+ *
+ *  - Edge (axis, i, j, k) goes from node (i, j, k) to the next along the axis. Example
+ *    - (0, i, j, k) goes from node (i, j, k) to node (i+1, j, k)
+ *    - (1, i, j, k) goes from node (i, j, k) to node (i, j+1, k)
+ *    Along an axis there's one edge fewer than there are nodes, therefore x-edges have
+ *    resolution (nx, ny+1, nz+1), and similarly for the other axes.
  *                                                                                               *
  *  - All face values live in one stacked vector: first every x-face, then every y-face, finally *
  *    every z-face. faceOffset(axis) is where each block starts. This lets a single VecX u hold  *
  *    the whole velocity field, useful for multiplications with sparse matrices.                 *
+ *
+ *  - Edges are stacked the same way: all x-edges, then all y-edges, then all z-edges, so a
+ *    single VecX psi has edgeCount() entries.
+ *
+ *  - Cells and nodes come in a single kind, with no axis. The linear index runs over the whole
+ *    range, hence they have no offset.
  *                                                                                               *
  *  - Linear order is i + nx * (j + ny * k).                                                     *
  *                                                                                               *
@@ -34,6 +48,10 @@ public:
         m_faceOffsets[0] = 0;
         for (int axis = 0; axis < 3; ++axis)
             m_faceOffsets[axis + 1] = m_faceOffsets[axis] + count(faceResolution(axis));
+
+        m_edgeOffsets[0] = 0;
+        for (int axis = 0; axis < 3; ++axis)
+            m_edgeOffsets[axis + 1] = m_edgeOffsets[axis] + count(edgeResolution(axis));
     }
 
     [[nodiscard]] const Vec3i& resolution() const { return m_resolution; }
@@ -47,18 +65,40 @@ public:
         return res;
     }
 
+    /// Returns the resolution of nodes (nx+1, ny+1, nz+1).
+    [[nodiscard]] Vec3i nodeResolution() const { return m_resolution + Vec3i(1, 1, 1); }
+
+    /// Returns the resolution of edges along an axis (e.g. for x-faces: (nx, ny+1, nz+1)).
+    [[nodiscard]] Vec3i edgeResolution(int axis) const {
+        Vec3i res = nodeResolution();
+        --res[axis];
+        return res;
+    }
+
     [[nodiscard]] Index cellCount() const { return count(m_resolution); }
     [[nodiscard]] Index faceCount() const { return m_faceOffsets[3]; }
     [[nodiscard]] Index faceCount(int axis) const { return count(faceResolution(axis)); }
+    [[nodiscard]] Index nodeCount() const { return count(nodeResolution()); }
+    [[nodiscard]] Index edgeCount() const { return m_edgeOffsets[3]; }
+    [[nodiscard]] Index edgeCount(int axis) const {return count(edgeResolution(axis)); }
+
     [[nodiscard]] Index faceOffset(int axis) const { return m_faceOffsets[axis]; }
+    [[nodiscard]] Index edgedOffset(int axis) const { return m_edgeOffsets[axis]; }
 
     [[nodiscard]] Index cellIndex(int i, int j, int k) const {
         return linear(m_resolution, i, j, k);
     }
 
-    /// (i, j, k) are coordinates of the axis-face. The index follows the specified linear order.
     [[nodiscard]] Index faceIndex(int axis, int i, int j, int k) const {
         return m_faceOffsets[axis] + linear(faceResolution(axis), i, j, k);
+    }
+
+    [[nodiscard]] Index nodeIndex(int i, int j, int k) const {
+        return linear(nodeResolution(), i, j, k);
+    }
+
+    [[nodiscard]] Index edgeIndex(int axis, int i, int j, int k) const {
+        return m_edgeOffsets[axis] + linear(edgeResolution(axis), i, j, k);
     }
 
 private:
@@ -74,6 +114,7 @@ private:
     Real m_cellSize = 0;
     Vec3 m_origin = Vec3::Zero();
     std::array<Index, 4> m_faceOffsets{};
+    std::array<Index, 4> m_edgeOffsets{};
 };
 
 }
