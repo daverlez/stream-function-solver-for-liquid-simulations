@@ -56,6 +56,7 @@ public:
         return linear(m_resolution, i, j, k);
     }
 
+    /// (i, j, k) are coordinates of the axis-face. The index follows the specified linear order.
     [[nodiscard]] Index faceIndex(int axis, int i, int j, int k) const {
         return m_faceOffsets[axis] + linear(faceResolution(axis), i, j, k);
     }

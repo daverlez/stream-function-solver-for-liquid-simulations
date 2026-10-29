@@ -1,0 +1,54 @@
+#include <gtest/gtest.h>
+
+#include <vector>
+
+#include "core/grid/mac_grid.hpp"
+
+namespace sfs {
+namespace {
+
+MacGrid makeGrid() { return MacGrid(Vec3i(3, 4, 5), 1.0); }
+
+TEST(MacGrid, Counts) {
+    const MacGrid grid = makeGrid();
+
+    EXPECT_EQ(grid.cellCount(), 3 * 4 * 5);
+    EXPECT_EQ(grid.faceCount(0), 4 * 4 * 5);
+    EXPECT_EQ(grid.faceCount(1), 3 * 5 * 5);
+    EXPECT_EQ(grid.faceCount(2), 3 * 4 * 6);
+    EXPECT_EQ(grid.faceCount(), grid.faceCount(0) + grid.faceCount(1) + grid.faceCount(2));
+    EXPECT_EQ(grid.faceOffset(0), 0);
+    EXPECT_EQ(grid.faceOffset(1), grid.faceCount(0));
+    EXPECT_EQ(grid.faceOffset(2), grid.faceOffset(1) + grid.faceCount(1));
+}
+
+TEST(MacGrid, BijectionCellIndices) {
+    const MacGrid grid = makeGrid();
+    std::vector<int> hits(grid.cellCount(), 0);
+    const Vec3i& res = grid.resolution();
+
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i)
+                ++hits[grid.cellIndex(i, j, k)];
+
+    for (int h : hits) EXPECT_EQ(h, 1);
+}
+
+TEST(MacGrid, BijectionFaceIndices) {
+    const MacGrid grid = makeGrid();
+    std::vector<int> hits(grid.faceCount(), 0);
+
+    for (int axis = 0; axis < 3; ++axis) {
+        const Vec3i res = grid.faceResolution(axis);
+        for (int k = 0; k < res[2]; ++k)
+            for (int j = 0; j < res[1]; ++j)
+                for (int i = 0; i < res[0]; ++i)
+                    ++hits[grid.faceIndex(axis, i, j, k)];
+    }
+
+    for (int h : hits) EXPECT_EQ(h, 1);
+}
+
+}
+}
