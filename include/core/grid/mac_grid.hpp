@@ -83,7 +83,7 @@ public:
     [[nodiscard]] Index edgeCount(int axis) const {return count(edgeResolution(axis)); }
 
     [[nodiscard]] Index faceOffset(int axis) const { return m_faceOffsets[axis]; }
-    [[nodiscard]] Index edgedOffset(int axis) const { return m_edgeOffsets[axis]; }
+    [[nodiscard]] Index edgeOffset(int axis) const { return m_edgeOffsets[axis]; }
 
     [[nodiscard]] Index cellIndex(int i, int j, int k) const {
         return linear(m_resolution, i, j, k);

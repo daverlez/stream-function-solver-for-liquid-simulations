@@ -13,13 +13,29 @@ TEST(MacGrid, Counts) {
     const MacGrid grid = makeGrid();
 
     EXPECT_EQ(grid.cellCount(), 3 * 4 * 5);
+
     EXPECT_EQ(grid.faceCount(0), 4 * 4 * 5);
     EXPECT_EQ(grid.faceCount(1), 3 * 5 * 5);
     EXPECT_EQ(grid.faceCount(2), 3 * 4 * 6);
     EXPECT_EQ(grid.faceCount(), grid.faceCount(0) + grid.faceCount(1) + grid.faceCount(2));
+
+    EXPECT_EQ(grid.nodeCount(), 4 * 5 * 6);
+
+    EXPECT_EQ(grid.edgeCount(0), 3 * 5 * 6);
+    EXPECT_EQ(grid.edgeCount(1), 4 * 4 * 6);
+    EXPECT_EQ(grid.edgeCount(2), 4 * 5 * 5);
+    EXPECT_EQ(grid.edgeCount(), grid.edgeCount(0) + grid.edgeCount(1) + grid.edgeCount(2));
+
     EXPECT_EQ(grid.faceOffset(0), 0);
     EXPECT_EQ(grid.faceOffset(1), grid.faceCount(0));
     EXPECT_EQ(grid.faceOffset(2), grid.faceOffset(1) + grid.faceCount(1));
+
+    EXPECT_EQ(grid.edgeOffset(0), 0);
+    EXPECT_EQ(grid.edgeOffset(1), grid.edgeCount(0));
+    EXPECT_EQ(grid.edgeOffset(2), grid.edgeOffset(1) + grid.edgeCount(1));
+
+    // Euler characteristic: nodes - edges + faces - cells = 1
+    EXPECT_EQ(grid.nodeCount() - grid.edgeCount() + grid.faceCount() - grid.cellCount(), 1);
 }
 
 TEST(MacGrid, BijectionCellIndices) {
@@ -45,6 +61,34 @@ TEST(MacGrid, BijectionFaceIndices) {
             for (int j = 0; j < res[1]; ++j)
                 for (int i = 0; i < res[0]; ++i)
                     ++hits[grid.faceIndex(axis, i, j, k)];
+    }
+
+    for (int h : hits) EXPECT_EQ(h, 1);
+}
+
+TEST(MacGrid, BijectionNodeIndices) {
+    const MacGrid grid = makeGrid();
+    std::vector<int> hits(grid.nodeCount(), 0);
+    const Vec3i& res = grid.nodeResolution();
+
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i)
+                ++hits[grid.nodeIndex(i, j, k)];
+
+    for (int h : hits) EXPECT_EQ(h, 1);
+}
+
+TEST(MagGrid, BijectionEdgeIndices) {
+    const MacGrid grid = makeGrid();
+    std::vector<int> hits(grid.edgeCount(), 0);
+
+    for (int axis = 0; axis < 3; ++axis) {
+        const Vec3i res = grid.edgeResolution(axis);
+        for (int k = 0; k < res[2]; ++k)
+            for (int j = 0; j < res[1]; ++j)
+                for (int i = 0; i < res[0]; ++i)
+                    ++hits[grid.edgeIndex(axis, i, j, k)];
     }
 
     for (int h : hits) EXPECT_EQ(h, 1);
