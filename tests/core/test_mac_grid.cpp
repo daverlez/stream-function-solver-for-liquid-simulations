@@ -69,7 +69,7 @@ TEST(MacGrid, BijectionFaceIndices) {
 TEST(MacGrid, BijectionNodeIndices) {
     const MacGrid grid = makeGrid();
     std::vector<int> hits(grid.nodeCount(), 0);
-    const Vec3i& res = grid.nodeResolution();
+    const Vec3i res = grid.nodeResolution();
 
     for (int k = 0; k < res[2]; ++k)
         for (int j = 0; j < res[1]; ++j)
@@ -79,7 +79,7 @@ TEST(MacGrid, BijectionNodeIndices) {
     for (int h : hits) EXPECT_EQ(h, 1);
 }
 
-TEST(MagGrid, BijectionEdgeIndices) {
+TEST(MacGrid, BijectionEdgeIndices) {
     const MacGrid grid = makeGrid();
     std::vector<int> hits(grid.edgeCount(), 0);
 

@@ -2,6 +2,7 @@ include(GoogleTest)
 
 add_executable(sfs_tests
     core/test_mac_grid.cpp
+    core/test_operators.cpp
     core/test_simulation.cpp
 )
 

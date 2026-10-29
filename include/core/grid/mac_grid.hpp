@@ -21,14 +21,14 @@ namespace sfs {
  *    Reported world position: the center of the face.                                           *
  *                                                                                               *
  *  - Node (i, j, k) is the low corner of cell (i, j, k). There are (nx+1, ny+1, nz+1) of them.  *
- *    Reported word position: origin + cellSize * (i, j, k).                                     *
+ *    Reported world position: origin + cellSize * (i, j, k).                                     *
  *                                                                                               *
  *  - Edge (axis, i, j, k) goes from node (i, j, k) to the next along the axis. Example          *
  *    - (0, i, j, k) goes from node (i, j, k) to node (i+1, j, k)                                *
  *    - (1, i, j, k) goes from node (i, j, k) to node (i, j+1, k)                                *
  *    Along an axis there's one edge fewer than there are nodes, therefore x-edges have          *
  *    resolution (nx, ny+1, nz+1), and similarly for the other axes.                             *
- *    Reported world position: it's midpoint, up along the axis.                                 *
+ *    Reported world position: its midpoint, up along the axis.                                 *
  *                                                                                               *
  *  - All face values live in one stacked vector: first every x-face, then every y-face, finally *
  *    every z-face. faceOffset(axis) is where each block starts. This lets a single VecX u hold  *
@@ -72,7 +72,7 @@ public:
     /// Returns the resolution of nodes (nx+1, ny+1, nz+1).
     [[nodiscard]] Vec3i nodeResolution() const { return m_resolution + Vec3i(1, 1, 1); }
 
-    /// Returns the resolution of edges along an axis (e.g. for x-faces: (nx, ny+1, nz+1)).
+    /// Returns the resolution of edges along an axis (e.g. for x-edges: (nx, ny+1, nz+1)).
     [[nodiscard]] Vec3i edgeResolution(int axis) const {
         Vec3i res = nodeResolution();
         --res[axis];

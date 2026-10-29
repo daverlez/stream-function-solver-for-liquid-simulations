@@ -2,14 +2,13 @@
 
 #include "core/operators/operators.hpp"
 
-
 namespace sfs {
 
 SparseMatrix divergence(const MacGrid& grid) {
     const Vec3i& res = grid.resolution();
     const Real invH = 1.0 / grid.cellSize();
 
-    std::vector<Eigen:: Triplet<Real>> triplets;
+    std::vector<Eigen::Triplet<Real>> triplets;
     triplets.reserve(6 * grid.cellCount());
 
     for (int k = 0; k < res[2]; ++k)
@@ -21,8 +20,10 @@ SparseMatrix divergence(const MacGrid& grid) {
                     ++high[axis];
                     // low = (i, j, k)
 
-                    triplets.emplace_back(cell, grid.faceIndex(axis, high[0], high[1], high[2]), invH);
-                    triplets.emplace_back(cell, grid.faceIndex(axis, i, j, k), -invH);
+                    triplets.emplace_back(cell,
+                        grid.faceIndex(axis, high[0], high[1], high[2]), invH);
+                    triplets.emplace_back(cell,
+                        grid.faceIndex(axis, i, j, k), -invH);
                 }
             }
 
