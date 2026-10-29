@@ -7,7 +7,7 @@
 namespace sfs {
 namespace {
 
-MacGrid makeGrid() { return MacGrid(Vec3i(3, 4, 5), 1.0); }
+MacGrid makeGrid() { return MacGrid(Vec3i(3, 4, 5), 0.5, Vec3(1, 2, 3)); }
 
 TEST(MacGrid, Counts) {
     const MacGrid grid = makeGrid();
@@ -92,6 +92,20 @@ TEST(MagGrid, BijectionEdgeIndices) {
     }
 
     for (int h : hits) EXPECT_EQ(h, 1);
+}
+
+TEST(MacGrid, Positions) {
+    const MacGrid grid = makeGrid();
+
+    EXPECT_TRUE(grid.nodePosition(0, 0, 0).isApprox(Vec3(1, 2, 3)));
+    EXPECT_TRUE(grid.nodePosition(3, 4, 5).isApprox(Vec3(2.5, 4, 5.5)));
+    EXPECT_TRUE(grid.cellCenter(0, 0, 0).isApprox(Vec3(1.25, 2.25, 3.25)));
+    EXPECT_TRUE(grid.facePosition(0, 1, 0, 0).isApprox(Vec3(1.5, 2.25, 3.25)));
+    EXPECT_TRUE(grid.facePosition(1, 0, 1, 0).isApprox(Vec3(1.25, 2.5, 3.25)));
+    EXPECT_TRUE(grid.facePosition(2, 0, 0, 1).isApprox(Vec3(1.25, 2.25, 3.5)));
+    EXPECT_TRUE(grid.edgePosition(0, 0, 0, 0).isApprox(Vec3(1.25, 2, 3)));
+    EXPECT_TRUE(grid.edgePosition(1, 0, 0, 0).isApprox(Vec3(1, 2.25, 3)));
+    EXPECT_TRUE(grid.edgePosition(2, 0, 0, 0).isApprox(Vec3(1, 2, 3.25)));
 }
 
 }
