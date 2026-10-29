@@ -11,30 +11,34 @@ namespace sfs {
  *                                                                                               *
  *  - Cell (i, j, k) covers [i, i+1] x [j, j+1] x [k, k+1] in units of the cell size, offset     *
  *    by origin.                                                                                 *
+ *    Reported world position: its center.                                                       *
  *                                                                                               *
  *  - Face (axis, i, j, k) is the face on the low side of cell (i, j, k) along axis. Example:    *
  *    - (0, i, j, k) is the left face of the cell                                                *
  *    - (0, i+1, j, k) is the right face of the cell                                             *
  *    Along an axis there is one more face than there are cells, so the x-faces have resolution  *
  *    (nx+1, ny, nz), and similarly for the other axes.                                          *
- *
- *  - Node (i, j, k) is the low corner of cell (i, j, k). There are (nx+1, ny+1, nz+1) of them.
- *
- *  - Edge (axis, i, j, k) goes from node (i, j, k) to the next along the axis. Example
- *    - (0, i, j, k) goes from node (i, j, k) to node (i+1, j, k)
- *    - (1, i, j, k) goes from node (i, j, k) to node (i, j+1, k)
- *    Along an axis there's one edge fewer than there are nodes, therefore x-edges have
- *    resolution (nx, ny+1, nz+1), and similarly for the other axes.
+ *    Reported world position: the center of the face.                                           *
+ *                                                                                               *
+ *  - Node (i, j, k) is the low corner of cell (i, j, k). There are (nx+1, ny+1, nz+1) of them.  *
+ *    Reported word position: origin + cellSize * (i, j, k).                                     *
+ *                                                                                               *
+ *  - Edge (axis, i, j, k) goes from node (i, j, k) to the next along the axis. Example          *
+ *    - (0, i, j, k) goes from node (i, j, k) to node (i+1, j, k)                                *
+ *    - (1, i, j, k) goes from node (i, j, k) to node (i, j+1, k)                                *
+ *    Along an axis there's one edge fewer than there are nodes, therefore x-edges have          *
+ *    resolution (nx, ny+1, nz+1), and similarly for the other axes.                             *
+ *    Reported world position: it's midpoint, up along the axis.                                 *
  *                                                                                               *
  *  - All face values live in one stacked vector: first every x-face, then every y-face, finally *
  *    every z-face. faceOffset(axis) is where each block starts. This lets a single VecX u hold  *
  *    the whole velocity field, useful for multiplications with sparse matrices.                 *
- *
- *  - Edges are stacked the same way: all x-edges, then all y-edges, then all z-edges, so a
- *    single VecX psi has edgeCount() entries.
- *
- *  - Cells and nodes come in a single kind, with no axis. The linear index runs over the whole
- *    range, hence they have no offset.
+ *                                                                                               *
+ *  - Edges are stacked the same way: all x-edges, then all y-edges, then all z-edges, so a      *
+ *    single VecX psi has edgeCount() entries.                                                   *
+ *                                                                                               *
+ *  - Cells and nodes come in a single kind, with no axis. The linear index runs over the whole  *
+ *    range, hence they have no offset.                                                          *
  *                                                                                               *
  *  - Linear order is i + nx * (j + ny * k).                                                     *
  *                                                                                               *
@@ -99,6 +103,26 @@ public:
 
     [[nodiscard]] Index edgeIndex(int axis, int i, int j, int k) const {
         return m_edgeOffsets[axis] + linear(edgeResolution(axis), i, j, k);
+    }
+
+    [[nodiscard]] Vec3 cellCenter(int i, int j, int k) const {
+        return nodePosition(i, j, k) + Vec3::Constant(0.5 * m_cellSize);
+    }
+
+    [[nodiscard]] Vec3 facePosition(int axis, int i, int j, int k) const {
+        Vec3 p = cellCenter(i, j, k);
+        p[axis] -= 0.5 * m_cellSize;
+        return p;
+    }
+
+    [[nodiscard]] Vec3 nodePosition(int i, int j, int k) const {
+        return m_origin + m_cellSize * Vec3(i, j, k);
+    }
+
+    [[nodiscard]] Vec3 edgePosition(int axis, int i, int j, int k) const {
+        Vec3 p = nodePosition(i, j, k);
+        p[axis] += 0.5 * m_cellSize;
+        return p;
     }
 
 private:
