@@ -18,4 +18,25 @@ namespace sfs {
  */
 [[nodiscard]] SparseMatrix divergence(const MacGrid& grid);
 
+
+/*
+ * Storing the curl operator as a sparse matrix C of size faceCount x edgeCount.
+ * Maps edge values (the vector potential psi) to one value per face (the velocity component normal
+ * to that face).
+ *
+ * For a face along axis a with low corner node n = (i, j, k), let b = (a + 1) % 3 and
+ * c = (a + 2) % 3, so that (a, b, c) is a cyclic permutation of (x, y, z). The face is bounded by
+ * four edges: two along b and two along c. The curl si the circulation of psi aorund the face,
+ * walked counterclockwise when looking from +a (right-hand rule), divided by the cell size h.
+ * Hence, each row of the matrix has 4 non-zeros, which are either 1/h or -1/h.
+ *
+ *          (curl psi)_a = ( psi_b[n] - psi_b[n + e_c] + psi_c[n + e_b] - psi_c[n] ) / h
+ *
+ * where e_b and e_c are the unit steps along b and c. For a = x this is d(psi_z)/dy - d(psi_y)/dz.
+ *
+ * Every edge of a cell is shared by two of its faces, which walk it in opposite directions, so
+ * divergence(grid) * curl(grid) is exactly zero.
+ */
+[[nodiscard]] SparseMatrix curl(const MacGrid& grid);
+
 }

@@ -96,6 +96,9 @@ public:
     [[nodiscard]] Index faceIndex(int axis, int i, int j, int k) const {
         return m_faceOffsets[axis] + linear(faceResolution(axis), i, j, k);
     }
+    [[nodiscard]] Index faceIndex(int axis, const Vec3i& ijk) const {
+        return faceIndex(axis, ijk[0], ijk[1], ijk[2]);
+    }
 
     [[nodiscard]] Index nodeIndex(int i, int j, int k) const {
         return linear(nodeResolution(), i, j, k);
@@ -103,6 +106,9 @@ public:
 
     [[nodiscard]] Index edgeIndex(int axis, int i, int j, int k) const {
         return m_edgeOffsets[axis] + linear(edgeResolution(axis), i, j, k);
+    }
+    [[nodiscard]] Index edgeIndex(int axis, const Vec3i& ijk) const {
+        return edgeIndex(axis, ijk[0], ijk[1], ijk[2]);
     }
 
     [[nodiscard]] Vec3 cellCenter(int i, int j, int k) const {
