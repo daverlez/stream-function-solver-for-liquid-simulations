@@ -21,14 +21,14 @@ namespace sfs {
  *    Reported world position: the center of the face.                                           *
  *                                                                                               *
  *  - Node (i, j, k) is the low corner of cell (i, j, k). There are (nx+1, ny+1, nz+1) of them.  *
- *    Reported world position: origin + cellSize * (i, j, k).                                     *
+ *    Reported world position: origin + cellSize * (i, j, k).                                    *
  *                                                                                               *
  *  - Edge (axis, i, j, k) goes from node (i, j, k) to the next along the axis. Example          *
  *    - (0, i, j, k) goes from node (i, j, k) to node (i+1, j, k)                                *
  *    - (1, i, j, k) goes from node (i, j, k) to node (i, j+1, k)                                *
  *    Along an axis there's one edge fewer than there are nodes, therefore x-edges have          *
  *    resolution (nx, ny+1, nz+1), and similarly for the other axes.                             *
- *    Reported world position: its midpoint, up along the axis.                                 *
+ *    Reported world position: its midpoint, up along the axis.                                  *
  *                                                                                               *
  *  - All face values live in one stacked vector: first every x-face, then every y-face, finally *
  *    every z-face. faceOffset(axis) is where each block starts. This lets a single VecX u hold  *
@@ -92,6 +92,9 @@ public:
     [[nodiscard]] Index cellIndex(int i, int j, int k) const {
         return linear(m_resolution, i, j, k);
     }
+    [[nodiscard]] Index cellIndex(const Vec3i& ijk) const {
+        return cellIndex(ijk[0], ijk[1], ijk[2]);
+    }
 
     [[nodiscard]] Index faceIndex(int axis, int i, int j, int k) const {
         return m_faceOffsets[axis] + linear(faceResolution(axis), i, j, k);
@@ -102,6 +105,9 @@ public:
 
     [[nodiscard]] Index nodeIndex(int i, int j, int k) const {
         return linear(nodeResolution(), i, j, k);
+    }
+    [[nodiscard]] Index nodeIndex(const Vec3i& ijk) const {
+        return nodeIndex(ijk[0], ijk[1], ijk[2]);
     }
 
     [[nodiscard]] Index edgeIndex(int axis, int i, int j, int k) const {

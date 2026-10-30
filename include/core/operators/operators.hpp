@@ -39,4 +39,24 @@ namespace sfs {
  */
 [[nodiscard]] SparseMatrix curl(const MacGrid& grid);
 
+
+/*
+ * Storing the gradient of node values as a sparse matrix G of size edgeCount x nodeCount.
+ * Maps one value per node to one value per edge (the component of the gradient along the edge).
+ *
+ * Edge (axis, i, j, k) goes from node n = (i, j, k) to node n + e_axis, where e_axis is the unit
+ * steps along the axis, so its value is the difference between end and start nodes, divided by the
+ * cell size h.
+ * Hence, each row of the matrix has 2 non-zeros, 1/h and -1/h.
+ *
+ *          (grad phi)[edge (axis, n)] = (phi[n + e_axis] - phi[n]) / h
+ *
+ * Going around the four edges of any face, each node is entered once and left once, so
+ * curl(grid) * nodeGradient(grid) is exactly zero.
+ *
+ * This is the gauge freedom of the stream function: psi and psi + G * phi produce the same velocity
+ * for any node field phi.
+ */
+[[nodiscard]] SparseMatrix nodeGradient(const MacGrid& grid);
+
 }

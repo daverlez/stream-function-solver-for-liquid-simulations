@@ -63,4 +63,29 @@ SparseMatrix curl(const MacGrid& grid) {
     return C;
 }
 
+SparseMatrix nodeGradient(const MacGrid& grid) {
+    const Real invH = 1.0 / grid.cellSize();
+
+    std::vector<Eigen::Triplet<Real>> triplets;
+    triplets.reserve(2 * grid.edgeCount());
+
+    for (int axis = 0; axis < 3; ++axis) {
+        const Vec3i e = Vec3i::Unit(axis);
+        const Vec3i res = grid.edgeResolution(axis);
+
+        for (int k = 0; k < res[2]; ++k)
+            for (int j = 0; j < res[1]; ++j)
+                for (int i = 0; i < res[0]; ++i) {
+                    const Vec3i n(i, j, k);
+                    const Index edge = grid.edgeIndex(axis, n);
+                    triplets.emplace_back(edge, grid.nodeIndex(n + e), invH);
+                    triplets.emplace_back(edge, grid.nodeIndex(n + e), -invH);
+                }
+    }
+
+    SparseMatrix G(grid.edgeCount(), grid.faceCount());
+    G.setFromTriplets(triplets.begin(), triplets.end());
+    return G;
+}
+
 }
