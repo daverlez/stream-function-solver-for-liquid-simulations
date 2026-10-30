@@ -17,12 +17,23 @@ Scene makeDamBreakScene(int resolution) {
     scene.name = "Dam Break";
     scene.resolution = Vec3i::Constant(resolution);
     scene.cellSize = h;
-    scene.liquid = [h](const Vec3& p) {
+
+    /*
+     * Note: the liquid column SDF reaches into places where there are solids (e.g. into the solid
+     * cells in the boundary, and even outside the domain). This is intended: liquidPhi should
+     * measure the distance to the free surface, not to the places where the liquid touches a wall
+     * (these are described by solidPhi).
+     * In general, the correct test when asking "is this point liquid?" is
+     *      liquidPhi < 0 && solidPhi > 0
+     */
+    scene.liquid = [](const Vec3& p) {
         return boxSignedDistance(p, Vec3::Constant(-1), Vec3(0.4, 0.6, 2));
     };
     scene.solid = [h](const Vec3& p) {
         return -boxSignedDistance(p, Vec3::Constant(h), Vec3::Constant(1 - h));
     };
+
+    return scene;
 }
 
 }
