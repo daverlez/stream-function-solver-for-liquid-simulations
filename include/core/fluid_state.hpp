@@ -13,7 +13,7 @@ namespace sfs {
  *  - liquidPhi             one value per cell: signed distance to the liquid surface, negative
  *                          inside the liquid
  *  - solidPhi              one value per node: signed distance to the solids, negative inside them
- *  - openFaceFractions     one value per face: the fraction of the face are not covered by solids
+ *  - openFaceFractions     one value per face: the fraction of the face area not covered by solids
  *                          (1 = fully open, 0 = wall
  *  - particles             FLIP particles; empty when transport does not use them.
  */

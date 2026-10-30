@@ -1,0 +1,69 @@
+#pragma once
+
+#include <functional>
+#include <string>
+
+#include "core/common/types.hpp"
+#include "core/grid/mac_grid.hpp"
+
+namespace sfs {
+
+using SignedDistance = std::function<Real(const Vec3&)>;
+
+/*
+ * The initial conditions of the simulation, independent of the methods used to run it.
+ *
+ *  - resolution, cellsize  grid parameters, with origin (0, 0, 0). the domain spans over
+ *                          [0, resolution * cellSize] along each axis.
+ *  - liquid                SDF to the initial liquid, negative inside of it
+ *  - solid                 SDF to the solids, negative inside them.
+ *
+ * Boundary convention: the container is part of the solid SDF. Walls are one cell thick on the
+ * inside of the domain (for an example, check makeDamBreakScene).
+ */
+struct Scene {
+    std::string name;
+    Vec3i resolution = Vec3i::Constant(32);
+    Real cellSize = 1.0 / 32;
+    SignedDistance liquid;
+    SignedDistance solid;
+
+    [[nodiscard]] MacGrid makeGrid() const { return MacGrid(resolution, cellSize); }
+};
+
+enum class SceneType { DamBreak, SphereDrop, AirBubble };
+
+/*
+ * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive outside.
+ */
+[[nodiscard]] Real boxSignedDistance(const Vec3& p, const Vec3& lo, const Vec3& hi);
+
+/*
+ * Signed distance from p to the sphere of the given center and radius.
+ */
+[[nodiscard]] Real sphereSignedDistance(const Vec3& p, const Vec3& center, Real radius);
+
+/*
+ * Makes a scene enclosed in a unit cube (convention in this codebase: y-up), with a slab of liquid
+ * resting on the floor against the low-x wall, spanning the full depth in z.
+ */
+[[nodiscard]] Scene makeDamBreakScene(int resolution = 32);
+
+/*
+ * Makes a scene enclosed in a unit cube (y-up), with a ball of liquid falling into a shallow pool.
+ */
+[[nodiscard]] Scene makeSphereDropScene(int resolution = 32);
+
+/*
+ * Makes a scene enclosed in a unit cube, with a spherical pocket of air trapper near the bottom
+ * of a deep pool. A solver that ignores air (p = 0 in air) lets the pocket collapse; a velocity
+ * field that is divergence free in the air too should preserve it.
+ */
+[[nodiscard]] Scene makeAirBubbleScene(int resolution = 32);
+
+/*
+ * Makes the scene of the given type
+ */
+[[nodiscard]] Scene makeScene(SceneType type, int resolution = 32);
+
+}

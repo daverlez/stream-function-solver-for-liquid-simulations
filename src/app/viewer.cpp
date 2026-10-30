@@ -1,48 +1,162 @@
-#include "app/viewer.hpp"
-
 #include <imgui.h>
 #include <polyscope/polyscope.h>
+#include <polyscope/surface_mesh.h>
+#include <polyscope/volume_grid.h>
+#include <polyscope/point_cloud.h>
 
+#include <cstddef>
+
+#include "app/viewer.hpp"
 #include "core/simulation.hpp"
 
 namespace sfs::app {
 
-Viewer::Viewer(Simulation& simulation) : m_simulation(simulation) {}
+namespace {
+
+glm::vec3 toGlm(const Vec3& v) {
+    const Eigen::Vector3f f = v.cast<float>();
+    return {f.x(), f.y(), f.z()};
+}
+
+glm::uvec3 toGlm(const Vec3i& v) {
+    return { static_cast<unsigned>(v.x()),
+                static_cast<unsigned>(v.y()),
+                static_cast<unsigned>(v.z()) };
+}
+
+// Helper: shows an ImGui drop-down for any picked enum.
+template <typename Enum, std::size_t N>
+bool enumCombo(const char* label, Enum& value, const char* const (&names)[N]) {
+    int index = static_cast<int>(value);
+    if (!ImGui::Combo(label, &index, names, static_cast<int>(N))) return false;
+    value = static_cast<Enum>(index);
+    return true;
+}
+
+}
+
+Viewer::Viewer(Simulation& simulation) : m_simulation(simulation) {
+    m_simulation.setScene(makeScene(m_sceneType, m_resolution));
+}
 
 void Viewer::run() {
     polyscope::options::programName = "Stream Function Solver";
     polyscope::init();
     polyscope::state::userCallback = [this] { drawGui(); };
 
+    registerGrids();
     updateVisualization();
     polyscope::show();
 }
 
 void Viewer::drawGui() {
+    SimulationSettings& settings = m_simulation.settings();
+
     if (ImGui::Button(m_playing ? "Pause" : "Play")) m_playing = !m_playing;
     ImGui::SameLine();
     const bool stepOnce = ImGui::Button("Step");
     ImGui::SameLine();
-    if (ImGui::Button("Reset")) {
-        m_playing = false;
+    bool reset = ImGui::Button("Reset");
+
+    reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip"});
+    reset |= enumCombo("Projector", settings.projector, {"Pressure", "StreamFunction"});
+
+    bool sceneChanged = enumCombo("Scene", m_sceneType, {"Dam break", "Sphere drop", "Air bubble"});
+    ImGui::SliderInt("Resolution", &m_resolution, 8, 128);
+    sceneChanged |= ImGui::IsItemDeactivatedAfterEdit();
+
+    if (sceneChanged)
+        m_simulation.setScene(makeScene(m_sceneType, m_resolution));
+    else if (reset)
         m_simulation.reset();
+
+    if (reset || sceneChanged) {
+        m_playing = false;
+        m_blewUp = false;
+        registerGrids();
         updateVisualization();
     }
 
-    auto dt = static_cast<float>(m_simulation.settings().dt);
-    if (ImGui::SliderFloat("dt", &dt, 1e-4f, 1e-1f, "%.4f", ImGuiSliderFlags_Logarithmic)) {
-        m_simulation.settings().dt = dt;
-    }
+    auto maxDt = static_cast<float>(settings.maxDt);
+    if (ImGui::SliderFloat("max dt", &maxDt, 1e-4f, 1e-1f, "%.4f", ImGuiSliderFlags_Logarithmic))
+        settings.maxDt = maxDt;
 
-    ImGui::Text("t = %.3f s  (step %lld)", m_simulation.time(),
-                static_cast<long long>(m_simulation.stepCount()));
-
-    if (m_playing || stepOnce) {
+    if ((m_playing || stepOnce) && !m_blewUp) {
         m_simulation.step();
+
+        if (!m_simulation.isFinite()) {
+            m_blewUp = true;
+            m_playing = false;
+        }
+
         updateVisualization();
     }
+
+    drawStats();
 }
 
-void Viewer::updateVisualization() {}
+void Viewer::drawStats() {
+    ImGui::Separator();
+    ImGui::Text("t = %.3f s   step %lld   dt = %.5f",
+        m_simulation.time(),
+        static_cast<long long>(m_simulation.stepCount()),
+        m_simulation.lastDt());
+
+    const ProjectionStats& stats = m_simulation.lastProjectionStats();
+    ImGui::Text("Projection: %lld unknowns, %lld iterations",
+        static_cast<long long>(stats.unknowns),
+        static_cast<long long>(stats.iterations));
+    ImGui::Text("Residual %.2e   assembly %.1f ms   solve %.1f ms",
+        stats.residual,
+        1e3 * stats.assemblySeconds,
+        1e3 * stats.solveSeconds);
+
+    if (m_blewUp)
+        ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f),
+            "Velocity is no longer finite. Reset to continue.");
+}
+
+void Viewer::registerGrids() {
+    const FluidState& state = m_simulation.state();
+    const MacGrid& grid = state.grid;
+    const Vec3i& res = grid.resolution();
+
+    m_liquidGrid = polyscope::registerVolumeGrid(
+        "liquid",
+        toGlm(res),
+        toGlm(grid.cellCenter(0, 0, 0)),
+        toGlm(grid.cellCenter(res[0] - 1, res[1] - 1, res[2] - 1))
+    );
+
+    auto* solidGrid = polyscope::registerVolumeGrid(
+        "solid",
+        toGlm(grid.nodeResolution()),
+        toGlm(grid.nodePosition(0, 0, 0)),
+        toGlm(grid.nodePosition(res[0], res[1], res[2]))
+    );
+
+    auto* solidPhi = solidGrid->addNodeScalarQuantity("solid phi", state.solidPhi);
+    solidPhi->setIsosurfaceLevel(0.0f);
+    solidPhi->registerIsosurfaceAsMesh("solid surface")
+            ->setSurfaceColor({0.6f, 0.6f, 0.6f})
+            ->setTransparency(0.25f);
+    solidGrid->setEnabled(false);
+}
+
+void Viewer::updateVisualization() {
+    const FluidState& state = m_simulation.state();
+
+    auto* liquidPhi = m_liquidGrid->addNodeScalarQuantity("liquid phi", state.liquidPhi);
+    liquidPhi->setGridcubeVizEnabled(false);
+    liquidPhi->setIsosurfaceLevel(0.0f);
+    liquidPhi->setIsosurfaceColor({0.2f, 0.5f, 0.9f});
+    liquidPhi->setIsosurfaceVizEnabled(true);
+    liquidPhi->setEnabled(true);
+
+    if (state.particles.size() > 0)
+        polyscope::registerPointCloud("particles", state.particles.positions);
+    else
+        polyscope::removePointCloud("particles");
+}
 
 }

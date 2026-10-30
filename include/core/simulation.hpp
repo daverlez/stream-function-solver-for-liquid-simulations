@@ -1,30 +1,59 @@
 #pragma once
 
+#include "core/fluid_state.hpp"
+#include "core/stages.hpp"
 #include "core/common/types.hpp"
+#include "core/scenes/scene.hpp"
 
 namespace sfs {
 
 struct SimulationSettings {
-    Real dt = 1.0 / 60.0;
+    Real maxDt = 1.0 / 60.0;                  // A step must not jump over a frame time.
+    Real cflNumber = 1.0;                     // Courant-Friedrichs-Lewy number: |u| * dt / h.
+                                              // It tells how many cells something moves in one step.
+                                              // Used to compute the dt that respects it.
+    Vec3 gravity = Vec3(0, -9.81, 0);   // Convention: y-up (polyscope's default)
+    TransportType transport = TransportType::SemiLagrangian;
+    ProjectorType projector = ProjectorType::Pressure;
 };
 
 class Simulation {
 public:
-    explicit Simulation(SimulationSettings settings = {});
+    explicit Simulation(SimulationSettings settings = {}, Scene scene = makeDamBreakScene());
 
     void step();
     void reset();
+    void setScene(Scene scene);
 
     [[nodiscard]] Real time() const { return m_time; }
     [[nodiscard]] Index stepCount() const { return m_stepCount; }
+    [[nodiscard]] Real lastDt() const { return m_lastDt; }
 
     [[nodiscard]] const SimulationSettings& settings() const { return m_settings; }
     [[nodiscard]] SimulationSettings& settings() { return m_settings; }
 
+    [[nodiscard]] const FluidState& state() const { return m_state; }
+    [[nodiscard]] bool isFinite() const { return m_state.u.allFinite(); }
+    [[nodiscard]] const Scene& scene() const { return m_scene; }
+
+    [[nodiscard]] const ProjectionStats& lastProjectionStats() const { return m_lastProjection; }
+
 private:
     SimulationSettings m_settings;
+    Scene m_scene;
+    FluidState m_state;
+
+    std::unique_ptr<VelocityTransport> m_transport;
+    std::unique_ptr<LiquidSurface> m_surface;
+    std::unique_ptr<Projector> m_projector;
+
     Real m_time = 0;
     Index m_stepCount = 0;
+    Real m_lastDt = 0;
+    ProjectionStats m_lastProjection;
+
+    [[nodiscard]] Real computeTimeSetp() const;
+    void applyBodyForces(Real dt);
 };
 
 }

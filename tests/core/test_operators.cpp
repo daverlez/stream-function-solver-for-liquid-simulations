@@ -3,67 +3,13 @@
 #include <functional>
 
 #include "core/grid/mac_grid.hpp"
+#include "core/grid/sampling.hpp"
 #include "core/operators/operators.hpp"
 
 namespace sfs {
 namespace {
 
 MacGrid makeGrid() { return MacGrid(Vec3i(3, 4, 5), 0.5, Vec3(1, 2, 3)); }
-
-/// Helper: given a vector field, samples components into grid faces.
-VecX sampleFaces(const MacGrid& grid, const std::function<Vec3(const Vec3&)>& field) {
-    VecX u(grid.faceCount());
-
-    for (int axis = 0; axis < 3; ++axis) {
-        const Vec3i res = grid.faceResolution(axis);
-        for (int k = 0; k < res[2]; ++k)
-            for (int j = 0; j < res[1]; ++j)
-                for (int i = 0; i < res[0]; ++i)
-                    u[grid.faceIndex(axis, i, j, k)] = field(grid.facePosition(axis, i, j, k))[axis];
-    }
-    return u;
-}
-
-/// Helper: given a vector field, samples components into grid edges.
-VecX sampleEdges(const MacGrid& grid, const std::function<Vec3(const Vec3&)>& field) {
-    VecX psi(grid.edgeCount());
-
-    for (int axis = 0; axis < 3; ++axis) {
-        const Vec3i res = grid.edgeResolution(axis);
-        for (int k = 0; k < res[2]; ++k)
-            for (int j = 0; j < res[1]; ++j)
-                for (int i = 0; i < res[0]; ++i)
-                    psi[grid.edgeIndex(axis, i, j, k)] =
-                        field(grid.edgePosition(axis, i, j, k))[axis];
-    }
-    return psi;
-}
-
-/// Helper: given a scalar field, samples components into grid nodes.
-VecX sampleNodes(const MacGrid& grid, const std::function<Real(const Vec3&)>& field) {
-    VecX phi(grid.nodeCount());
-    const Vec3i res = grid.nodeResolution();
-
-    for (int k = 0; k < res[2]; ++k)
-        for (int j = 0; j < res[1]; ++j)
-            for (int i = 0; i < res[0]; ++i)
-                phi[grid.nodeIndex(i, j, k)] = field(grid.nodePosition(i, j, k));
-
-    return phi;
-}
-
-/// Helper: given a scalar field, samples components into grid cells.
-VecX sampleCells(const MacGrid& grid, const std::function<Real(const Vec3&)>& field) {
-    VecX p(grid.cellCount());
-    const Vec3i& res = grid.resolution();
-
-    for (int k = 0; k < res[2]; ++k)
-        for (int j = 0; j < res[1]; ++j)
-            for (int i = 0; i < res[0]; ++i)
-                p[grid.cellIndex(i, j, k)] = field(grid.cellCenter(i, j, k));
-
-    return p;
-}
 
 TEST(Operators, DivergenceShape) {
     const MacGrid grid = makeGrid();
@@ -76,7 +22,7 @@ TEST(Operators, DivergenceShape) {
 
 TEST(Operators, DivergenceOfLinearField) {
     const MacGrid grid = makeGrid();
-    const VecX u = sampleFaces(grid,
+    const VecX u = sampleAtFaces(grid,
         [](const Vec3& p) { return Vec3(2 * p.x(), -p.y(), 3 * p.z()); });
 
     // The expected divergence is 4 everywhere.
@@ -95,10 +41,10 @@ TEST(Operators, CurlShape) {
 
 TEST(Operators, CurlOfLinearField) {
     const MacGrid grid = makeGrid();
-    const VecX psi = sampleEdges(grid, [](const Vec3& p) {
+    const VecX psi = sampleAtEdges(grid, [](const Vec3& p) {
           return Vec3(2 * p.z() + 7 * p.y(), 3 * p.x() + 11 * p.z(), 5 * p.y() + 13 * p.x());
     });
-    const VecX expected = sampleFaces(grid,
+    const VecX expected = sampleAtFaces(grid,
         [](const Vec3&) { return Vec3(-6, -11, -4); });
 
     const VecX u = curl(grid) * psi;
@@ -123,9 +69,9 @@ TEST(Operators, NodeGradientShape) {
 
 TEST(Operators, NodeGradientOfLinearField) {
     const MacGrid grid = makeGrid();
-    const VecX phi = sampleNodes(grid,
+    const VecX phi = sampleAtNodes(grid,
         [](const Vec3& p) { return 2 * p.x() - 3 * p.y() + 5 * p.z(); });
-    const VecX expected = sampleEdges(grid,
+    const VecX expected = sampleAtEdges(grid,
         [](const Vec3&) { return Vec3(2, -3, 5);});
 
     const VecX grad = nodeGradient(grid) * phi;
@@ -151,7 +97,7 @@ TEST(Operators, CellGradientShape) {
 TEST(Operators, CellGradientOfLinearField) {
     // Test on interior faces
     const MacGrid grid = makeGrid();
-    const VecX p = sampleCells(grid,
+    const VecX p = sampleAtCells(grid,
         [](const Vec3& p) { return 2 * p.x() - 3 * p.y() + 5 * p.z(); });
     const Vec3 expected(2, -3, 5);
 
