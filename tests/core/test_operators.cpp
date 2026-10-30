@@ -24,6 +24,21 @@ VecX sampleFaces(const MacGrid& grid, const std::function<Vec3(const Vec3&)>& fi
     return u;
 }
 
+/// Helper
+VecX sampleEdges(const MacGrid& grid, const std::function<Vec3(const Vec3&)>& field) {
+    VecX psi(grid.edgeCount());
+
+    for (int axis = 0; axis < 3; ++axis) {
+        const Vec3i res = grid.edgeResolution(axis);
+        for (int k = 0; k < res[2]; ++k)
+            for (int j = 0; j < res[1]; ++j)
+                for (int i = 0; i < res[0]; ++i)
+                    psi[grid.edgeIndex(axis, i, j, k)] =
+                        field(grid.edgePosition(axis, i, j, k))[axis];
+    }
+    return psi;
+}
+
 TEST(Operators, DivergenceShape) {
     const MacGrid grid = makeGrid();
     const SparseMatrix D = divergence(grid);
@@ -41,6 +56,33 @@ TEST(Operators, DivergenceOfLinearField) {
     // The expected divergence is 4 everywhere.
     const VecX div = divergence(grid) * u;
     EXPECT_LT((div - VecX::Constant(grid.cellCount(), 4.0)).cwiseAbs().maxCoeff(), 1e-10);
+}
+
+TEST(Operators, CurlShape) {
+    const MacGrid grid = makeGrid();
+    const SparseMatrix C = curl(grid);
+
+    EXPECT_EQ(C.rows(), grid.faceCount());
+    EXPECT_EQ(C.cols(), grid.edgeCount());
+    EXPECT_EQ(C.nonZeros(), 4 * grid.faceCount());
+}
+
+TEST(Operators, CurlOfLinearField) {
+    const MacGrid grid = makeGrid();
+    const VecX psi = sampleEdges(grid, [](const Vec3& p) {
+          return Vec3(2 * p.z() + 7 * p.y(), 3 * p.x() + 11 * p.z(), 5 * p.y() + 13 * p.x());
+    });
+    const VecX expected = sampleFaces(grid, [](const Vec3&) { return Vec3(-6, -11, -4); });
+
+    const VecX u = curl(grid) * psi;
+    EXPECT_LT((u - expected).cwiseAbs().maxCoeff(), 1e-10);
+}
+
+TEST(Operators, DivergenceOfCurlIsZero) {
+    const MacGrid grid = makeGrid();
+    const SparseMatrix DC = divergence(grid) * curl(grid);
+
+    EXPECT_LT(DC.norm(), 1e-12);
 }
 
 }
