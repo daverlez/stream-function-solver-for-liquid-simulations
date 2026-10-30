@@ -23,5 +23,17 @@ TEST(Simulation, ResetRestoresInitialState) {
     EXPECT_EQ(sim.time(), 0.0);
 }
 
+TEST(Simulation, ResetSamplesScene) {
+    Simulation sim;
+    const FluidState& state = sim.state();
+    const MacGrid& grid = state.grid;
+
+    EXPECT_EQ(grid.resolution(), sim.scene().resolution);
+    EXPECT_LT(state.liquidPhi[grid.cellIndex(2, 2, 16)], 0);
+    EXPECT_GT(state.liquidPhi[grid.cellIndex(28, 2, 16)], 0);
+    EXPECT_LT(state.solidPhi[grid.nodeIndex(0, 0, 0)], 0);
+    EXPECT_GT(state.solidPhi[grid.nodeIndex(16, 16, 16)], 0);
+}
+
 }
 }
