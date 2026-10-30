@@ -1,5 +1,9 @@
 #pragma once
 
+namespace polyscope {
+class VolumeGrid;
+}
+
 namespace sfs {
 class Simulation;
 }
@@ -14,9 +18,11 @@ public:
 
 private:
     void drawGui();
+    void registerGrids();
     void updateVisualization();
 
     Simulation& m_simulation;
+    polyscope::VolumeGrid* m_liquidGrid = nullptr;
     bool m_playing = false;
 };
 

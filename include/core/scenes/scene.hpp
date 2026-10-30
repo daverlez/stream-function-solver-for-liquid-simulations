@@ -37,7 +37,8 @@ struct Scene {
 [[nodiscard]] Real boxSignedDistance(const Vec3& p, const Vec3& lo, const Vec3& hi);
 
 /*
- * Makes a scene enclosed in a unit cube, with a column of liquid in the low x and low y corner.
+ * Makes a scene enclosed in a unit cube (convention in this codebase: y-up), with a slab of liquid
+ * resting on the floor against the low-x wall, spanning the full depth in z.
  */
 [[nodiscard]] Scene makeDamBreakScene(int resolution = 32);
 
