@@ -88,4 +88,10 @@ SparseMatrix nodeGradient(const MacGrid& grid) {
     return G;
 }
 
+SparseMatrix cellGradient(const MacGrid& grid) {
+    SparseMatrix G = divergence(grid).transpose();
+    G *= -1;
+    return G;
+}
+
 }

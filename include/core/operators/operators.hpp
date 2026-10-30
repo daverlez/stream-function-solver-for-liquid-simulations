@@ -59,4 +59,25 @@ namespace sfs {
  */
 [[nodiscard]] SparseMatrix nodeGradient(const MacGrid& grid);
 
+
+/*
+ * Storing the gradient of cell values as a sparse matrix G of size faceCount x cellCount.
+ * Maps one value per cell (e.g. the pressure) to one value per face (the component of the gradient
+ * normal to that face).
+ *
+ * Face (axis, i, j, k) separates cell n = (i, j, k) (high side) from cell n - e_axis (low side),
+ * where e_axis is the unit step along the axis, so on interior faces its value is the difference
+ * between the two, divided by the cell size h.
+ *
+ *          (grad p)[face (axis, n)] = (p[n] - p[n - e_axis]) / h
+ *
+ * The matrix is defined as G = -D^T, the discrete counterpart of integration by parts. This makes
+ * the pressure solve matrix D W D^T symmetric.
+ *
+ * A face on the domain boundary has a cell on one side only, so its row has a single non-zero, as
+ * if p were zero outside the domain. Solid walls are not handled here: they get zero weight in the
+ * projection, so their rows drop out.
+ */
+[[nodiscard]] SparseMatrix cellGradient(const MacGrid& grid);
+
 }
