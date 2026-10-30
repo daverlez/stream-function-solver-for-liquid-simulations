@@ -1,4 +1,6 @@
 #include <utility>
+#include <algorithm>
+#include <cmath>
 
 #include "core/simulation.hpp"
 #include "core/grid/sampling.hpp"
@@ -11,7 +13,16 @@ Simulation::Simulation(SimulationSettings settings, Scene scene)
 }
 
 void Simulation::step() {
-    m_time += m_settings.dt;
+    const Real dt = computeTimeSetp();
+
+    if (m_surface) m_surface->update(m_state, dt);
+    if (m_transport) m_transport->beforeProjection(m_state, dt);
+    applyBodyForces(dt);
+    if (m_projector) m_lastProjection = m_projector->project(m_state, dt);
+    if (m_transport) m_transport->afterProjection(m_state, dt);
+
+    m_lastDt = dt;
+    m_time += dt;
     ++m_stepCount;
 }
 
@@ -20,8 +31,33 @@ void Simulation::reset() {
     m_state.liquidPhi = sampleAtCells(m_state.grid, m_scene.liquid);
     m_state.solidPhi = sampleAtNodes(m_state.grid, m_scene.solid);
 
+    m_transport = makeTransport(m_settings.transport);
+    m_surface = makeSurface(m_settings.transport);
+    m_projector = makeProjector(m_settings.projector);
+
+    if (m_transport) m_transport->initialize(m_state);
+
     m_time = 0;
     m_stepCount = 0;
+    m_lastDt = 0;
+    m_lastProjection = {};
+}
+
+Real Simulation::computeTimeSetp() const {
+    const Real h = m_state.grid.cellSize();
+    // Accounting for speed gained from gravity during the step, from Bridson's book.
+    const Real maxSpeed =
+        m_state.u.cwiseAbs().maxCoeff() + std::sqrt(5 * h * m_settings.gravity.norm());
+
+    if (maxSpeed <= 0) return m_settings.maxDt;
+    return std::min(m_settings.maxDt, m_settings.cflNumber * h / maxSpeed);
+}
+
+void Simulation::applyBodyForces(Real dt) {
+    for (int axis = 0; axis < 3; ++axis)
+        m_state.u.segment(
+            m_state.grid.faceOffset(axis), m_state.grid.faceCount(axis)).array() +=
+                dt * m_settings.gravity[axis];
 }
 
 }

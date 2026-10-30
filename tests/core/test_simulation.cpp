@@ -6,7 +6,7 @@ namespace sfs {
 namespace {
 
 TEST(Simulation, StepAdvancesTime) {
-    Simulation sim({.dt = 0.01});
+    Simulation sim({.maxDt = 0.01});
     sim.step();
     sim.step();
 
@@ -33,6 +33,16 @@ TEST(Simulation, ResetSamplesScene) {
     EXPECT_GT(state.liquidPhi[grid.cellIndex(28, 2, 16)], 0);
     EXPECT_LT(state.solidPhi[grid.nodeIndex(0, 0, 0)], 0);
     EXPECT_GT(state.solidPhi[grid.nodeIndex(16, 16, 16)], 0);
+}
+
+TEST(Simulation, AllCompinationSteps) {
+    for (auto transport : {TransportType::SemiLagrangian, TransportType::Flip})
+        for (auto projector : {ProjectorType::Pressure, ProjectorType::StreamFunction}) {
+            Simulation sim({.transport = transport, .projector = projector},
+                            makeDamBreakScene(8));
+            sim.step();
+            EXPECT_EQ(sim.stepCount(), 1);
+        }
 }
 
 }

@@ -47,9 +47,9 @@ void Viewer::drawGui() {
         updateVisualization();
     }
 
-    auto dt = static_cast<float>(m_simulation.settings().dt);
-    if (ImGui::SliderFloat("dt", &dt, 1e-4f, 1e-1f, "%.4f", ImGuiSliderFlags_Logarithmic)) {
-        m_simulation.settings().dt = dt;
+    auto maxDt = static_cast<float>(m_simulation.settings().maxDt);
+    if (ImGui::SliderFloat("max dt", &maxDt, 1e-4f, 1e-1f, "%.4f", ImGuiSliderFlags_Logarithmic)) {
+        m_simulation.settings().maxDt = maxDt;
     }
 
     ImGui::Text("t = %.3f s  (step %lld)", m_simulation.time(),

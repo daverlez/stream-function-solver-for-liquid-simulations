@@ -1,9 +1,10 @@
 add_library(sfs_core STATIC
-    fluid_state.cpp
-    simulation.cpp
     grid/sampling.cpp
     operators/operators.cpp
     scenes/scene.cpp
+    fluid_state.cpp
+    simulation.cpp
+    stages.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 
