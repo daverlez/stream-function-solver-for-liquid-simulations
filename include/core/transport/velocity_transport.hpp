@@ -24,7 +24,7 @@ class VelocityTransport {
 public:
     virtual ~VelocityTransport() = default;
 
-    virtual void initialize(FluidState& state) {}
+    virtual void initialize(FluidState&) {}
     virtual void beforeProjection(FluidState& state, Real dt) = 0;
     virtual void afterProjection(FluidState& state, Real dt) = 0;
 };

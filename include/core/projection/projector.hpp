@@ -17,7 +17,6 @@ struct ProjectionStats {
     Real solveSeconds = 0;
 };
 
-
 /*
  * Makes state.u divergence free inside the liquid, with no flow through solid walls. It does not
  * depend on how the liquid is tracked, as it reads only the geometry parameters liquidPhi and
@@ -31,7 +30,7 @@ class Projector {
 public:
     virtual ~Projector() = default;
 
-    virtual ProjectionStats project(const FluidState& state, Real dt) = 0;
+    virtual ProjectionStats project(FluidState& state, Real dt) = 0;
 };
 
 }
