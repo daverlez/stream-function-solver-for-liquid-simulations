@@ -1,5 +1,7 @@
 add_library(sfs_core STATIC
+        fluid_state.cpp
     simulation.cpp
+    operators/operators.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 

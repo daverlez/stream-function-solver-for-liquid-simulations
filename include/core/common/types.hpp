@@ -1,6 +1,7 @@
 #pragma once
 
 #include <Eigen/Core>
+#include <Eigen/SparseCore>
 
 namespace sfs {
 
@@ -13,5 +14,7 @@ using VecX = Eigen::Matrix<Real, Eigen::Dynamic, 1>;
 
 using Vec2i = Eigen::Vector2i;
 using Vec3i = Eigen::Vector3i;
+
+using SparseMatrix = Eigen::SparseMatrix<Real>;
 
 }
