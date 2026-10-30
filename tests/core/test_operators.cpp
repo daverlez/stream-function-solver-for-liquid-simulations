@@ -24,7 +24,7 @@ VecX sampleFaces(const MacGrid& grid, const std::function<Vec3(const Vec3&)>& fi
     return u;
 }
 
-/// Helper
+/// Helper: given a vector field, samples components into grid edges.
 VecX sampleEdges(const MacGrid& grid, const std::function<Vec3(const Vec3&)>& field) {
     VecX psi(grid.edgeCount());
 
@@ -37,6 +37,19 @@ VecX sampleEdges(const MacGrid& grid, const std::function<Vec3(const Vec3&)>& fi
                         field(grid.edgePosition(axis, i, j, k))[axis];
     }
     return psi;
+}
+
+/// Helper: given a scalar field, samples components into grid nodes.
+VecX sampleNodes(const MacGrid& grid, const std::function<Real(const Vec3&)>& field) {
+    VecX phi(grid.nodeCount());
+    const Vec3i res = grid.nodeResolution();
+
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i)
+                phi[grid.nodeIndex(i, j, k)] = field(grid.nodePosition(i, j, k));
+
+    return phi;
 }
 
 TEST(Operators, DivergenceShape) {
@@ -72,7 +85,8 @@ TEST(Operators, CurlOfLinearField) {
     const VecX psi = sampleEdges(grid, [](const Vec3& p) {
           return Vec3(2 * p.z() + 7 * p.y(), 3 * p.x() + 11 * p.z(), 5 * p.y() + 13 * p.x());
     });
-    const VecX expected = sampleFaces(grid, [](const Vec3&) { return Vec3(-6, -11, -4); });
+    const VecX expected = sampleFaces(grid,
+        [](const Vec3&) { return Vec3(-6, -11, -4); });
 
     const VecX u = curl(grid) * psi;
     EXPECT_LT((u - expected).cwiseAbs().maxCoeff(), 1e-10);
@@ -83,6 +97,33 @@ TEST(Operators, DivergenceOfCurlIsZero) {
     const SparseMatrix DC = divergence(grid) * curl(grid);
 
     EXPECT_LT(DC.norm(), 1e-12);
+}
+
+TEST(Operators, NodeGradientShape) {
+    const MacGrid grid = makeGrid();
+    const SparseMatrix G = nodeGradient(grid);
+
+    EXPECT_EQ(G.rows(), grid.edgeCount());
+    EXPECT_EQ(G.cols(), grid.nodeCount());
+    EXPECT_EQ(G.nonZeros(), 2 * grid.edgeCount());
+}
+
+TEST(Operators, NodeGradientOfLinearField) {
+    const MacGrid grid = makeGrid();
+    const VecX phi = sampleNodes(grid,
+        [](const Vec3& p) { return 2 * p.x() - 3 * p.y() + 5 * p.z(); });
+    const VecX expected = sampleEdges(grid,
+        [](const Vec3&) { return Vec3(2, -3, 5);});
+
+    const VecX grad = nodeGradient(grid) * phi;
+    EXPECT_LT((grad - expected).cwiseAbs().maxCoeff(), 1e-10);
+}
+
+TEST(Operators, CurlOfNodeGradientIsZero) {
+    const MacGrid grid = makeGrid();
+    const SparseMatrix CG = curl(grid) * nodeGradient(grid);
+
+    EXPECT_LT(CG.norm(), 1e-12);
 }
 
 }

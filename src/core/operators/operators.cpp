@@ -79,11 +79,11 @@ SparseMatrix nodeGradient(const MacGrid& grid) {
                     const Vec3i n(i, j, k);
                     const Index edge = grid.edgeIndex(axis, n);
                     triplets.emplace_back(edge, grid.nodeIndex(n + e), invH);
-                    triplets.emplace_back(edge, grid.nodeIndex(n + e), -invH);
+                    triplets.emplace_back(edge, grid.nodeIndex(n), -invH);
                 }
     }
 
-    SparseMatrix G(grid.edgeCount(), grid.faceCount());
+    SparseMatrix G(grid.edgeCount(), grid.nodeCount());
     G.setFromTriplets(triplets.begin(), triplets.end());
     return G;
 }
