@@ -32,6 +32,7 @@ public:
     [[nodiscard]] SimulationSettings& settings() { return m_settings; }
 
     [[nodiscard]] const FluidState& state() const { return m_state; }
+    [[nodiscard]] bool isFinite() const { return m_state.u.allFinite(); }
     [[nodiscard]] const Scene& scene() const { return m_scene; }
 
     [[nodiscard]] const ProjectionStats& lastProjectionStats() const { return m_lastProjection; }

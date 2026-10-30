@@ -2,6 +2,9 @@
 #include <polyscope/polyscope.h>
 #include <polyscope/surface_mesh.h>
 #include <polyscope/volume_grid.h>
+#include <polyscope/point_cloud.h>
+
+#include <cstddef>
 
 #include "app/viewer.hpp"
 #include "core/simulation.hpp"
@@ -21,6 +24,15 @@ glm::uvec3 toGlm(const Vec3i& v) {
                 static_cast<unsigned>(v.z()) };
 }
 
+// Helper: shows an ImGui drop-down for any picked enum.
+template <typename Enum, std::size_t N>
+bool enumCombo(const char* label, Enum& value, const char* const (&names)[N]) {
+    int index = static_cast<int>(value);
+    if (!ImGui::Combo(label, &index, names, static_cast<int>(N))) return false;
+    value = static_cast<Enum>(index);
+    return true;
+}
+
 }
 
 Viewer::Viewer(Simulation& simulation) : m_simulation(simulation) {}
@@ -36,29 +48,65 @@ void Viewer::run() {
 }
 
 void Viewer::drawGui() {
+    SimulationSettings& settings = m_simulation.settings();
+
     if (ImGui::Button(m_playing ? "Pause" : "Play")) m_playing = !m_playing;
     ImGui::SameLine();
     const bool stepOnce = ImGui::Button("Step");
     ImGui::SameLine();
-    if (ImGui::Button("Reset")) {
+    bool reset = ImGui::Button("Reset");
+
+    reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip"});
+    reset |= enumCombo("Projector", settings.projector, {"Pressure, StreamFunction"});
+
+    if (reset) {
         m_playing = false;
+        m_blewUp = false;
         m_simulation.reset();
         registerGrids();
         updateVisualization();
     }
 
-    auto maxDt = static_cast<float>(m_simulation.settings().maxDt);
-    if (ImGui::SliderFloat("max dt", &maxDt, 1e-4f, 1e-1f, "%.4f", ImGuiSliderFlags_Logarithmic)) {
-        m_simulation.settings().maxDt = maxDt;
-    }
+    auto maxDt = static_cast<float>(settings.maxDt);
+    if (ImGui::SliderFloat("max dt", &maxDt, 1e-4f, 1e-1f, "%.4f", ImGuiSliderFlags_Logarithmic))
+        settings.maxDt = maxDt;
 
     ImGui::Text("t = %.3f s  (step %lld)", m_simulation.time(),
                 static_cast<long long>(m_simulation.stepCount()));
 
-    if (m_playing || stepOnce) {
+    if ((m_playing || stepOnce) && !m_blewUp) {
         m_simulation.step();
+
+        if (!m_simulation.isFinite()) {
+            m_blewUp = true;
+            m_playing = false;
+        }
+
         updateVisualization();
     }
+
+    drawStats();
+}
+
+void Viewer::drawStats() {
+    ImGui::Separator();
+    ImGui::Text("t = %.3f s   step %lld   dt = %.5f",
+        m_simulation.time(),
+        static_cast<long long>(m_simulation.stepCount()),
+        m_simulation.lastDt());
+
+    const ProjectionStats& stats = m_simulation.lastProjectionStats();
+    ImGui::Text("Projection: %lld unknowns, %lld iterations",
+        static_cast<long long>(stats.unknowns),
+        static_cast<long long>(stats.iterations));
+    ImGui::Text("Residual %.2e   assembly %.1f ms   solve %.1f ms",
+        stats.residual,
+        1e3 * stats.assemblySeconds,
+        1e3 * stats.solveSeconds);
+
+    if (m_blewUp)
+        ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f),
+            "Velocity is no longer finite. Reset to continue.");
 }
 
 void Viewer::registerGrids() {
@@ -97,6 +145,11 @@ void Viewer::updateVisualization() {
     liquidPhi->setIsosurfaceColor({0.2f, 0.5f, 0.9f});
     liquidPhi->setIsosurfaceVizEnabled(true);
     liquidPhi->setEnabled(true);
+
+    if (state.particles.size() > 0)
+        polyscope::registerPointCloud("particles", state.particles.positions);
+    else
+        polyscope::removePointCloud("particles");
 }
 
 }

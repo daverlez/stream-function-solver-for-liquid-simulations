@@ -18,12 +18,14 @@ public:
 
 private:
     void drawGui();
+    void drawStats();
     void registerGrids();
     void updateVisualization();
 
     Simulation& m_simulation;
     polyscope::VolumeGrid* m_liquidGrid = nullptr;
     bool m_playing = false;
+    bool m_blewUp = false;
 };
 
 }
