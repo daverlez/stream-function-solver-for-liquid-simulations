@@ -31,15 +31,39 @@ struct Scene {
     [[nodiscard]] MacGrid makeGrid() const { return MacGrid(resolution, cellSize); }
 };
 
+enum class SceneType { DamBreak, SphereDrop, AirBubble };
+
 /*
  * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive outside.
  */
 [[nodiscard]] Real boxSignedDistance(const Vec3& p, const Vec3& lo, const Vec3& hi);
 
 /*
+ * Signed distance from p to the sphere of the given center and radius.
+ */
+[[nodiscard]] Real sphereSignedDistance(const Vec3& p, const Vec3& center, Real radius);
+
+/*
  * Makes a scene enclosed in a unit cube (convention in this codebase: y-up), with a slab of liquid
  * resting on the floor against the low-x wall, spanning the full depth in z.
  */
 [[nodiscard]] Scene makeDamBreakScene(int resolution = 32);
+
+/*
+ * Makes a scene enclosed in a unit cube (y-up), with a ball of liquid falling into a shallow pool.
+ */
+[[nodiscard]] Scene makeSphereDropScene(int resolution = 32);
+
+/*
+ * Makes a scene enclosed in a unit cube, with a spherical pocket of air trapper near the bottom
+ * of a deep pool. A solver that ignores air (p = 0 in air) lets the pocket collapse; a velocity
+ * field that is divergence free in the air too should preserve it.
+ */
+[[nodiscard]] Scene makeAirBubbleScene(int resolution = 32);
+
+/*
+ * Makes the scene of the given type
+ */
+[[nodiscard]] Scene makeScene(SceneType type, int resolution = 32);
 
 }

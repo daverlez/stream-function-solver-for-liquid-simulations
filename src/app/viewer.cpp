@@ -57,7 +57,7 @@ void Viewer::drawGui() {
     bool reset = ImGui::Button("Reset");
 
     reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip"});
-    reset |= enumCombo("Projector", settings.projector, {"Pressure, StreamFunction"});
+    reset |= enumCombo("Projector", settings.projector, {"Pressure", "StreamFunction"});
 
     if (reset) {
         m_playing = false;

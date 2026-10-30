@@ -3,6 +3,27 @@
 #include "core/scenes/scene.hpp"
 
 namespace sfs {
+namespace {
+
+Scene makeClosedUnitCube(std::string name, int resolution) {
+    const Real h = 1.0 / resolution;
+
+    Scene scene;
+    scene.name = std::move(name);
+    scene.resolution = Vec3i::Constant(resolution);
+    scene.cellSize = h;
+    scene.solid = [h](const Vec3& p) {
+        return -boxSignedDistance(p, Vec3::Constant(h), Vec3::Constant(1 - h));
+    };
+    return scene;
+}
+
+Real poolSignedDistance(const Vec3& p, Real depth) {
+    return boxSignedDistance(p, Vec3::Constant(-1), Vec3(2, depth, 2));
+}
+
+}
+
 
 Real boxSignedDistance(const Vec3& p, const Vec3& lo, const Vec3& hi) {
     // https://iquilezles.org/articles/distfunctions/
@@ -10,13 +31,12 @@ Real boxSignedDistance(const Vec3& p, const Vec3& lo, const Vec3& hi) {
     return d.cwiseMax(0.0).norm() + std::min(d.maxCoeff(), 0.0);
 }
 
-Scene makeDamBreakScene(int resolution) {
-    const Real h = 1.0 / resolution;
+Real sphereSignedDistance(const Vec3& p, const Vec3& center, Real radius) {
+    return (p - center).norm() - radius;
+}
 
-    Scene scene;
-    scene.name = "Dam Break";
-    scene.resolution = Vec3i::Constant(resolution);
-    scene.cellSize = h;
+Scene makeDamBreakScene(int resolution) {
+    Scene scene = makeClosedUnitCube("Dam break", resolution);
 
     /*
      * Note: the liquid column SDF reaches into places where there are solids (e.g. into the solid
@@ -29,11 +49,37 @@ Scene makeDamBreakScene(int resolution) {
     scene.liquid = [](const Vec3& p) {
         return boxSignedDistance(p, Vec3::Constant(-1), Vec3(0.4, 0.6, 2));
     };
-    scene.solid = [h](const Vec3& p) {
-        return -boxSignedDistance(p, Vec3::Constant(h), Vec3::Constant(1 - h));
-    };
-
     return scene;
+}
+
+Scene makeSphereDropScene(int resolution) {
+    Scene scene = makeClosedUnitCube("Sphere drop", resolution);
+    scene.liquid = [](const Vec3& p) {
+        return std::min(poolSignedDistance(p, 0.3),
+                        sphereSignedDistance(p, Vec3(0.5, 0.7, 0.5), 0.15));
+    };
+    return scene;
+}
+
+Scene makeAirBubbleScene(int resolution) {
+    Scene scene = makeClosedUnitCube("Air bubble", resolution);
+    scene.liquid = [](const Vec3& p) {
+        return std::max(poolSignedDistance(p, 0.8),
+                        -sphereSignedDistance(p, Vec3(0.5, 0.3, 0.5), 0.15));
+    };
+    return scene;
+}
+
+Scene makeScene(SceneType type, int resolution) {
+    switch (type) {
+        case SceneType::DamBreak:
+            return makeDamBreakScene(resolution);
+        case SceneType::SphereDrop:
+            return makeSphereDropScene(resolution);
+        case SceneType::AirBubble:
+            return makeAirBubbleScene(resolution);
+    }
+    return makeDamBreakScene(resolution);
 }
 
 }
