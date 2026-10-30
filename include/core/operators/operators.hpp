@@ -72,7 +72,8 @@ namespace sfs {
  *          (grad p)[face (axis, n)] = (p[n] - p[n - e_axis]) / h
  *
  * The matrix is defined as G = -D^T, the discrete counterpart of integration by parts. This makes
- * the pressure solve matrix D W D^T symmetric.
+ * the pressure solve matrix D W D^T symmetric. Each column of the matrix has two non-zeros, 1/h
+ * and -1/h.
  *
  * A face on the domain boundary has a cell on one side only, so its row has a single non-zero, as
  * if p were zero outside the domain. Solid walls are not handled here: they get zero weight in the

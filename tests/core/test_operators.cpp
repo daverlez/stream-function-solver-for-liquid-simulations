@@ -52,6 +52,19 @@ VecX sampleNodes(const MacGrid& grid, const std::function<Real(const Vec3&)>& fi
     return phi;
 }
 
+/// Helper: given a scalar field, samples components into grid cells.
+VecX sampleCells(const MacGrid& grid, const std::function<Real(const Vec3&)>& field) {
+    VecX p(grid.cellCount());
+    const Vec3i& res = grid.resolution();
+
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i)
+                p[grid.cellIndex(i, j, k)] = field(grid.cellCenter(i, j, k));
+
+    return p;
+}
+
 TEST(Operators, DivergenceShape) {
     const MacGrid grid = makeGrid();
     const SparseMatrix D = divergence(grid);
@@ -124,6 +137,36 @@ TEST(Operators, CurlOfNodeGradientIsZero) {
     const SparseMatrix CG = curl(grid) * nodeGradient(grid);
 
     EXPECT_LT(CG.norm(), 1e-12);
+}
+
+TEST(Operators, CellGradientShape) {
+    const MacGrid grid = makeGrid();
+    const SparseMatrix G = cellGradient(grid);
+
+    EXPECT_EQ(G.rows(), grid.faceCount());
+    EXPECT_EQ(G.cols(), grid.cellCount());
+    EXPECT_EQ(G.nonZeros(), 6 * grid.cellCount());
+}
+
+TEST(Operators, CellGradientOfLinearField) {
+    // Test on interior faces
+    const MacGrid grid = makeGrid();
+    const VecX p = sampleCells(grid,
+        [](const Vec3& p) { return 2 * p.x() - 3 * p.y() + 5 * p.z(); });
+    const Vec3 expected(2, -3, 5);
+
+    const VecX grad = cellGradient(grid) * p;
+
+    for (int axis = 0; axis < 3; ++axis) {
+        const Vec3i res = grid.faceResolution(axis);
+        for (int k = 0; k < res[2]; ++k)
+            for (int j = 0; j < res[1]; ++j)
+                for (int i = 0; i < res[0]; ++i) {
+                    const Vec3i n(i, j, k);
+                    if (n[axis] == 0 || n[axis] == res[axis] - 1) continue;
+                    EXPECT_NEAR(grad[grid.faceIndex(axis, n)], expected[axis], 1e-10);
+                }
+    }
 }
 
 }
