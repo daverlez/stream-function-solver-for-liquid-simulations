@@ -43,6 +43,11 @@ void Simulation::reset() {
     m_lastProjection = {};
 }
 
+void Simulation::setScene(Scene scene) {
+    m_scene = std::move(scene);
+    reset();
+}
+
 Real Simulation::computeTimeSetp() const {
     const Real h = m_state.grid.cellSize();
     // Accounting for speed gained from gravity during the step, from Bridson's book.

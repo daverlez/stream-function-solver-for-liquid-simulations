@@ -35,7 +35,9 @@ bool enumCombo(const char* label, Enum& value, const char* const (&names)[N]) {
 
 }
 
-Viewer::Viewer(Simulation& simulation) : m_simulation(simulation) {}
+Viewer::Viewer(Simulation& simulation) : m_simulation(simulation) {
+    m_simulation.setScene(makeScene(m_sceneType, m_resolution));
+}
 
 void Viewer::run() {
     polyscope::options::programName = "Stream Function Solver";
@@ -59,10 +61,18 @@ void Viewer::drawGui() {
     reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip"});
     reset |= enumCombo("Projector", settings.projector, {"Pressure", "StreamFunction"});
 
-    if (reset) {
+    bool sceneChanged = enumCombo("Scene", m_sceneType, {"Dam break", "Sphere drop", "Air bubble"});
+    ImGui::SliderInt("Resolution", &m_resolution, 8, 128);
+    sceneChanged |= ImGui::IsItemDeactivatedAfterEdit();
+
+    if (sceneChanged)
+        m_simulation.setScene(makeScene(m_sceneType, m_resolution));
+    else if (reset)
+        m_simulation.reset();
+
+    if (reset || sceneChanged) {
         m_playing = false;
         m_blewUp = false;
-        m_simulation.reset();
         registerGrids();
         updateVisualization();
     }
@@ -70,9 +80,6 @@ void Viewer::drawGui() {
     auto maxDt = static_cast<float>(settings.maxDt);
     if (ImGui::SliderFloat("max dt", &maxDt, 1e-4f, 1e-1f, "%.4f", ImGuiSliderFlags_Logarithmic))
         settings.maxDt = maxDt;
-
-    ImGui::Text("t = %.3f s  (step %lld)", m_simulation.time(),
-                static_cast<long long>(m_simulation.stepCount()));
 
     if ((m_playing || stepOnce) && !m_blewUp) {
         m_simulation.step();

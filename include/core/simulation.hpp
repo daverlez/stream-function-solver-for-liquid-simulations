@@ -23,6 +23,7 @@ public:
 
     void step();
     void reset();
+    void setScene(Scene scene);
 
     [[nodiscard]] Real time() const { return m_time; }
     [[nodiscard]] Index stepCount() const { return m_stepCount; }

@@ -45,5 +45,16 @@ TEST(Simulation, AllCompinationSteps) {
         }
 }
 
+TEST(Simulation, SetScene) {
+    Simulation sim;
+    sim.step();
+    sim.setScene(makeScene(SceneType::AirBubble, 16));
+
+    EXPECT_EQ(sim.stepCount(), 0);
+    EXPECT_EQ(sim.time(), 0.0);
+    EXPECT_EQ(sim.scene().name, "Air bubble");
+    EXPECT_EQ(sim.state().grid.resolution(), Vec3i::Constant(16));
+}
+
 }
 }

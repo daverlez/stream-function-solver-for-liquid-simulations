@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/scenes/scene.hpp"
+
 namespace polyscope {
 class VolumeGrid;
 }
@@ -26,6 +28,8 @@ private:
     polyscope::VolumeGrid* m_liquidGrid = nullptr;
     bool m_playing = false;
     bool m_blewUp = false;
+    SceneType m_sceneType = SceneType::DamBreak;
+    int m_resolution = 32;
 };
 
 }
