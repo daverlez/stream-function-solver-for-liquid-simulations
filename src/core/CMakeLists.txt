@@ -6,6 +6,7 @@ add_library(sfs_core STATIC
     fluid_state.cpp
     simulation.cpp
     stages.cpp
+    transport/semi_lagrangian.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 

@@ -1,11 +1,11 @@
 #include "core/stages.hpp"
-
+#include <core/transport/semi_lagrangian.hpp>
 namespace sfs {
 
 std::unique_ptr<VelocityTransport> makeTransport(TransportType type) {
     switch (type) {
         case TransportType::SemiLagrangian:
-            return nullptr; // TODO
+            return std::make_unique<SemiLagrangian>();
         case TransportType::Flip:
             return nullptr; // TODO
     }
