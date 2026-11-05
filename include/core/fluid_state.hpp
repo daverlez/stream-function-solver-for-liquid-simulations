@@ -26,6 +26,9 @@ struct FluidState {
     Particles particles;
 
     void allocate(const MacGrid& newGrid);
+
+    Real velocityComponentAt(int axis, Vec3 position);
+    Vec3 velocityAt(const Vec3& position);
 };
 
 }

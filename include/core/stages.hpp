@@ -8,8 +8,6 @@
 
 namespace sfs {
 
-enum class TransportType { SemiLagrangian, Flip };
-enum class ProjectorType { Pressure, StreamFunction };
 
 /*
  * These functions turn the methods chosen in the settings into stage objects. A method without

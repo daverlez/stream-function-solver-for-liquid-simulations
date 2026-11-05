@@ -7,6 +7,7 @@ add_library(sfs_core STATIC
     simulation.cpp
     stages.cpp
     transport/semi_lagrangian.cpp
+    projection/pressure_projector.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 
