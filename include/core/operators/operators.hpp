@@ -18,6 +18,8 @@ namespace sfs {
  */
 [[nodiscard]] SparseMatrix divergence(const MacGrid& grid);
 
+/* same as above, just return the triplets instead of the fully build sparse matrix */
+[[nodiscard]] std::vector<Eigen::Triplet<Real>> divergenceTriplets(const MacGrid& grid);
 
 /*
  * Storing the curl operator as a sparse matrix C of size faceCount x edgeCount.

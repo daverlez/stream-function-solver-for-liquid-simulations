@@ -8,6 +8,7 @@ add_library(sfs_core STATIC
     stages.cpp
     transport/semi_lagrangian.cpp
     projection/pressure_projector.cpp
+        surface/semi_lagr_surf.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 

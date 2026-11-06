@@ -1,15 +1,26 @@
 #pragma once
 
 #include <core/common/types.hpp>
+#include <core/grid/mac_grid.hpp>
 #include <core/projection/projector.hpp>
 
 namespace sfs {
-class PressureProjector : public Projector{
+class PressureProjector : public Projector {
 public:
     ProjectionStats project(FluidState& state, Real dt) override;
 
-    ProjectorType type() override {
-        return ProjectorType::Pressure;
-    }
+    ProjectorType type() override { return ProjectorType::Pressure; }
+
+private:
+    static VecX m_computeRHS(const FluidState& state, const std::vector<bool>& isSolid,
+                             const std::vector<Index>& dof, Index numLiquidCells);
+    static void m_updateVelocity(FluidState& state, const VecX& pressure,
+                                 const std::vector<Index>& dof, const std::vector<bool>& isSolid);
+
+    static std::pair<SparseMatrix, std::vector<Index>> m_buildLiquidMatrix(
+        const MacGrid& grid, const std::vector<bool>& isLiquid, const std::vector<bool>& isSolid);
+
+    // TODO : What is the rho of the fluid
+    static constexpr Real m_rho{1.0};
 };
 }

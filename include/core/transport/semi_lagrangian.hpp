@@ -18,8 +18,6 @@ public:
         return TransportType::Flip;
     }
 private:
-    VecX m_advectPhi(FluidState& state, Real dt);
-    VecX m_advectU(FluidState& state, Real dt);
     void m_enforceBoundaries(FluidState& state);
 };
 }

@@ -5,6 +5,14 @@
 namespace sfs {
 
 SparseMatrix divergence(const MacGrid& grid) {
+    auto triplets{divergenceTriplets(grid)};
+
+    SparseMatrix D(grid.cellCount(), grid.faceCount());
+    D.setFromTriplets(triplets.begin(), triplets.end());
+    return D;
+}
+
+std::vector<Eigen::Triplet<Real>> divergenceTriplets(const MacGrid& grid) {
     const Vec3i& res = grid.resolution();
     const Real invH = 1.0 / grid.cellSize();
 
@@ -27,9 +35,7 @@ SparseMatrix divergence(const MacGrid& grid) {
                 }
             }
 
-    SparseMatrix D(grid.cellCount(), grid.faceCount());
-    D.setFromTriplets(triplets.begin(), triplets.end());
-    return D;
+    return triplets;
 }
 
 SparseMatrix curl(const MacGrid& grid) {

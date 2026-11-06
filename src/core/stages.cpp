@@ -1,5 +1,7 @@
 #include "core/stages.hpp"
 #include <core/transport/semi_lagrangian.hpp>
+#include <core/projection/pressure_projector.hpp>
+#include <core/surface/semi_lagr_surf.hpp>
 namespace sfs {
 
 std::unique_ptr<VelocityTransport> makeTransport(TransportType type) {
@@ -15,7 +17,7 @@ std::unique_ptr<VelocityTransport> makeTransport(TransportType type) {
 std::unique_ptr<LiquidSurface> makeSurface(TransportType type) {
     switch (type) {
         case TransportType::SemiLagrangian:
-            return nullptr; // TODO
+            return std::make_unique<SemiLagrSurface>(); // TODO
         case TransportType::Flip:
             return nullptr; // TODO
     }
@@ -25,7 +27,7 @@ std::unique_ptr<LiquidSurface> makeSurface(TransportType type) {
 std::unique_ptr<Projector> makeProjector(ProjectorType type) {
     switch (type) {
         case ProjectorType::Pressure:
-            return nullptr; // TODO
+            return std::make_unique<PressureProjector>(); // TODO
         case ProjectorType::StreamFunction:
             return nullptr; // TODO
     }

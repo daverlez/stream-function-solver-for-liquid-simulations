@@ -27,8 +27,28 @@ struct FluidState {
 
     void allocate(const MacGrid& newGrid);
 
-    Real velocityComponentAt(int axis, Vec3 position);
-    Vec3 velocityAt(const Vec3& position);
+    /*
+     *  Returns the `axis` component of the velocity at an arbitrary world position,
+     *  by trilinear interpolation of the face values stored in `u`.                    *
+     */
+    [[nodiscard]] Real velocityComponentAt(int axis, Vec3 position) const;
+
+    /*
+     * Returns the full velocity vector (u, v, w) at an arbitrary world positio
+     */
+    [[nodiscard]] Vec3 velocityAt(const Vec3& position) const;
+
+    /*
+     * Returns, for every cell, whether it is liquid: liquidPhi < 0 and not solid.
+     */
+    [[nodiscard]] std::vector<bool> isFluidCell() const;
+    [[nodiscard]] std::vector<bool> isFluidCell(const std::vector<bool>& isSolidCell) const;
+
+    /*
+     * Returns, for every cell, whether it is solid, by interpolation the 8 corners
+     */
+    [[nodiscard]] std::vector<bool> isSolidCell() const;
+
 };
 
 }
