@@ -2,6 +2,7 @@ add_library(sfs_core STATIC
     grid/sampling.cpp
     operators/operators.cpp
     scenes/scene.cpp
+    diagnostics.cpp
     fluid_state.cpp
     simulation.cpp
     stages.cpp
