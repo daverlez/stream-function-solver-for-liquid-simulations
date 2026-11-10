@@ -3,7 +3,7 @@
 #include <cmath>
 #include <numbers>
 
-#include "core/diagnostics.h"
+#include "core/diagnostics.hpp"
 #include "core/grid/sampling.hpp"
 #include "core/scenes/scene.hpp"
 

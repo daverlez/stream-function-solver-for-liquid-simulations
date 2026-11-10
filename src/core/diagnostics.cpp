@@ -1,7 +1,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include "core/diagnostics.h"
+#include "core/diagnostics.hpp"
 #include "core/operators/operators.hpp"
 
 namespace sfs {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/common/types.hpp"
 #include "core/scenes/scene.hpp"
 
 namespace polyscope {
@@ -21,8 +22,10 @@ public:
 private:
     void drawGui();
     void drawStats();
+    void startRun();
     void registerGrids();
     void updateVisualization();
+    void updateHealth();
 
     Simulation& m_simulation;
     polyscope::VolumeGrid* m_liquidGrid = nullptr;
@@ -30,6 +33,9 @@ private:
     bool m_blewUp = false;
     SceneType m_sceneType = SceneType::DamBreak;
     int m_resolution = 32;
+    Real m_maxDivergence = 0;
+    Real m_liquidVolume = 0;
+    Real m_initialVolume = 0;
 };
 
 }

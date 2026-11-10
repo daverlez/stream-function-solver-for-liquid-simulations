@@ -1,12 +1,14 @@
-#include <imgui.h>
-#include <polyscope/polyscope.h>
-#include <polyscope/surface_mesh.h>
-#include <polyscope/volume_grid.h>
-#include <polyscope/point_cloud.h>
+#include "app/viewer.hpp"
 
 #include <cstddef>
 
-#include "app/viewer.hpp"
+#include <imgui.h>
+#include <polyscope/point_cloud.h>
+#include <polyscope/polyscope.h>
+#include <polyscope/surface_mesh.h>
+#include <polyscope/volume_grid.h>
+
+#include "core/diagnostics.hpp"
 #include "core/simulation.hpp"
 
 namespace sfs::app {
@@ -44,8 +46,7 @@ void Viewer::run() {
     polyscope::init();
     polyscope::state::userCallback = [this] { drawGui(); };
 
-    registerGrids();
-    updateVisualization();
+    startRun();
     polyscope::show();
 }
 
@@ -73,8 +74,7 @@ void Viewer::drawGui() {
     if (reset || sceneChanged) {
         m_playing = false;
         m_blewUp = false;
-        registerGrids();
-        updateVisualization();
+        startRun();
     }
 
     auto maxDt = static_cast<float>(settings.maxDt);
@@ -90,6 +90,7 @@ void Viewer::drawGui() {
         }
 
         updateVisualization();
+        updateHealth();
     }
 
     drawStats();
@@ -111,9 +112,21 @@ void Viewer::drawStats() {
         1e3 * stats.assemblySeconds,
         1e3 * stats.solveSeconds);
 
+    const Real volumeChange =
+        m_initialVolume > 0 ? 100 * (m_liquidVolume / m_initialVolume - 1) : 0;
+    ImGui::Text("Liquid: max divergence %.2e   volume %.4f (%+.2f%%)",
+        m_maxDivergence, m_liquidVolume, volumeChange);
+
     if (m_blewUp)
         ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f),
             "Velocity is no longer finite. Reset to continue.");
+}
+
+void Viewer::startRun() {
+    registerGrids();
+    updateVisualization();
+    updateHealth();
+    m_initialVolume = m_liquidVolume;
 }
 
 void Viewer::registerGrids() {
@@ -157,6 +170,12 @@ void Viewer::updateVisualization() {
         polyscope::registerPointCloud("particles", state.particles.positions);
     else
         polyscope::removePointCloud("particles");
+}
+
+void Viewer::updateHealth() {
+    const FluidState& state = m_simulation.state();
+    m_maxDivergence = maxLiquidDivergence(state);
+    m_liquidVolume = liquidVolume(state);
 }
 
 }
