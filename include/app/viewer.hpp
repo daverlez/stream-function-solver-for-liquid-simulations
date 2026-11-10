@@ -31,6 +31,7 @@ private:
     void updateHealth();
     void updateFieldView();
     void syncSlabPlane();
+    void updateVelocityArrows();
 
     Simulation& m_simulation;
     polyscope::VolumeGrid* m_liquidGrid = nullptr;
@@ -42,6 +43,7 @@ private:
     bool m_blewUp = false;
     SceneType m_sceneType = SceneType::DamBreak;
     FieldView m_fieldView = FieldView::None;
+    bool m_showVelocity = false;
 
     int m_resolution = 32;
     Real m_maxDivergence = 0;

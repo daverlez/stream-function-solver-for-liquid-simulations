@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <string>
+#include <algorithm>
+#include <vector>
 
 #include <imgui.h>
 #include <polyscope/point_cloud.h>
@@ -106,6 +108,8 @@ void Viewer::drawGui() {
         {"None", "Liquid phi", "Solid phi", "Divergence", "Speed"}))
         updateFieldView();
 
+    if (ImGui::Checkbox("Velocity Arrows", &m_showVelocity)) updateVelocityArrows();
+
     if ((m_playing || stepOnce) && !m_blewUp) {
         m_simulation.step();
 
@@ -199,6 +203,7 @@ void Viewer::updateVisualization() {
         polyscope::removePointCloud("particles");
 
     updateFieldView();
+    updateVelocityArrows();
 }
 
 void Viewer::updateHealth() {
@@ -241,6 +246,39 @@ void Viewer::syncSlabPlane() {
     const glm::vec3 normal = m_slicePlane->getNormal();
     const auto h = static_cast<float>(m_simulation.state().grid.cellSize());
     m_slabPlane->setPose(m_slicePlane->getCenter() + h * normal, -normal);
+}
+
+void Viewer::updateVelocityArrows() {
+    const FluidState& state = m_simulation.state();
+    const MacGrid& grid = state.grid;
+    const Vec3i& res = grid.resolution();
+    const int stride = std::max(1, res.maxCoeff() / 16);
+
+    std::vector<Vec3> positions;
+    std::vector<Vec3> vectors;
+    if (m_showVelocity) {
+        const std::vector<Vec3> velocities = cellVelocities(state);
+        for (int k = stride / 2; k < res[2]; k += stride)
+            for (int j = stride / 2; j < res[1]; j += stride)
+                for (int i = stride / 2; i < res[0]; i += stride) {
+                    if (!isLiquidCell(state, i, j, k)) continue;
+                    positions.push_back(grid.cellCenter(i, j, k));
+                    vectors.push_back(velocities[grid.cellIndex(i, j, k)]);
+                }
+    }
+
+    m_liquidGrid->setEnabled(!m_showVelocity);
+
+    if (positions.empty()) {
+        polyscope::removePointCloud("velocity");
+        return;
+    }
+
+    auto* arrows = polyscope::registerPointCloud("velocity", positions);
+    arrows->setPointRadius(0.002);
+    arrows->setIgnoreSlicePlane(m_slicePlane->name, true);
+    arrows->setIgnoreSlicePlane(m_slabPlane->name, true);
+    arrows->addVectorQuantity("velocity", vectors)->setVectorLengthScale(0.025)->setEnabled(true);
 }
 
 }
