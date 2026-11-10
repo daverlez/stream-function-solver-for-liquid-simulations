@@ -67,8 +67,10 @@ Real maxLiquidDivergence(const FluidState& state) {
 
     for (int k = 0; k < res[2]; ++k)
         for (int j = 0; j < res[1]; ++j)
-            for (int i = 0; i < res[0]; ++i)
+            for (int i = 0; i < res[0]; ++i) {
+                if (!isLiquidCell(state, i, j, k)) continue;
                 maxDivergence = std::max(maxDivergence, std::abs(div[grid.cellIndex(i, j, k)]));
+            }
 
     return maxDivergence;
 }
