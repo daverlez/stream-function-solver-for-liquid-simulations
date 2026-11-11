@@ -85,7 +85,7 @@ void Viewer::drawGui() {
     reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip"});
     reset |= enumCombo("Projector", settings.projector, {"Pressure", "StreamFunction"});
 
-    bool sceneChanged = enumCombo("Scene", m_sceneType, {"Dam break", "Sphere drop", "Air bubble"});
+    bool sceneChanged = enumCombo("Scene", m_sceneType, {"Dam break", "Dam break holes", "Sphere drop", "Air bubble"});
     ImGui::SliderInt("Resolution", &m_resolution, 8, 128);
     sceneChanged |= ImGui::IsItemDeactivatedAfterEdit();
 

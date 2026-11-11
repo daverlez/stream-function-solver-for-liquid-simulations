@@ -31,7 +31,7 @@ struct Scene {
     [[nodiscard]] MacGrid makeGrid() const { return MacGrid(resolution, cellSize); }
 };
 
-enum class SceneType { DamBreak, SphereDrop, AirBubble };
+enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble };
 
 /*
  * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive outside.
@@ -48,6 +48,11 @@ enum class SceneType { DamBreak, SphereDrop, AirBubble };
  * resting on the floor against the low-x wall, spanning the full depth in z.
  */
 [[nodiscard]] Scene makeDamBreakScene(int resolution = 32);
+
+/*
+ * Just like makeDamBreakScene, but the fluid can only go through a circular hole. 
+ */
+[[nodiscard]] Scene makeDamBreakHoles(int resolution = 32);
 
 /*
  * Makes a scene enclosed in a unit cube (y-up), with a ball of liquid falling into a shallow pool.

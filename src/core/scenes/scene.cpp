@@ -35,6 +35,22 @@ Real sphereSignedDistance(const Vec3& p, const Vec3& center, Real radius) {
     return (p - center).norm() - radius;
 }
 
+Scene makeDamBreakHoles(int resolution) {
+    Scene scene = makeDamBreakScene(resolution);
+    auto container = scene.solid;
+
+    scene.solid = [container](const Vec3& p) {
+        Real slab = boxSignedDistance(p, Vec3(0.4, -1, -1), Vec3(0.5, 2, 2));
+        // if another gap is desired (rectangular and at the bottom of the dam)
+        // Real bottomGap = boxSignedDistance(p, Vec3(0.3, -1, -1), Vec3(0.6, 0.25, 2)); 
+        Real hole = std::hypot(p.y() - 0.1, p.z() - 0.5) - 0.1;
+        Real wall = std::max({slab, -hole});
+        return std::min(container(p), wall);
+    };
+
+    return scene;
+}
+
 Scene makeDamBreakScene(int resolution) {
     Scene scene = makeClosedUnitCube("Dam break", resolution);
 
@@ -74,6 +90,8 @@ Scene makeScene(SceneType type, int resolution) {
     switch (type) {
         case SceneType::DamBreak:
             return makeDamBreakScene(resolution);
+        case SceneType::DamBreakHoles:
+            return makeDamBreakHoles(resolution);
         case SceneType::SphereDrop:
             return makeSphereDropScene(resolution);
         case SceneType::AirBubble:

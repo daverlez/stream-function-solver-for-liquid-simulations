@@ -27,7 +27,7 @@ std::unique_ptr<LiquidSurface> makeSurface(TransportType type) {
 std::unique_ptr<Projector> makeProjector(ProjectorType type) {
     switch (type) {
         case ProjectorType::Pressure:
-            return std::make_unique<PressureProjector>(); // TODO
+            return std::make_unique<PressureProjector>();
         case ProjectorType::StreamFunction:
             return nullptr; // TODO
     }
