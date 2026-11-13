@@ -1,4 +1,5 @@
 add_library(sfs_core STATIC
+    grid/extrapolation.cpp
     grid/sampling.cpp
     operators/operators.cpp
     scenes/scene.cpp

@@ -8,6 +8,7 @@
 #include <Eigen/SparseCholesky>
 #include <core/fluid_state.hpp>
 
+#include "core/grid/extrapolation.hpp"
 #include "core/operators/operators.hpp"
 
 #include "oneapi/tbb/parallel_for.h"
@@ -39,6 +40,7 @@ ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
     }
 
     m_updateVelocity(state, pressure, dof, isSolid);
+    extrapolateVelocity(grid, isLiquid, isSolid, state.u, m_extrapolationLayers);
 
     return {};
 }

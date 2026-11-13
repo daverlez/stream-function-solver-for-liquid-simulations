@@ -22,5 +22,6 @@ private:
 
     // TODO : What is the rho of the fluid
     static constexpr Real m_rho{1.0};
+    static constexpr int m_extrapolationLayers{4};
 };
 }
