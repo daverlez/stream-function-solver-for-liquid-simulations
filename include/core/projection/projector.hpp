@@ -33,7 +33,6 @@ public:
     virtual ~Projector() = default;
 
     virtual ProjectionStats project(FluidState& state, Real dt) = 0;
-    virtual ProjectorType type() = 0;
 };
 
 }

@@ -30,7 +30,6 @@ public:
     virtual void initialize(FluidState&) {}
     virtual void beforeProjection(FluidState& state, Real dt) = 0;
     virtual void afterProjection(FluidState& state, Real dt) = 0;
-    virtual TransportType type() = 0;
 };
 
 }

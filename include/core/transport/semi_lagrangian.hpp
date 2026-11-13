@@ -13,11 +13,5 @@ public:
     void beforeProjection(FluidState& state, Real dt) override;
 
     void afterProjection(FluidState& state, Real dt) override;
-
-    TransportType type() override {
-        return TransportType::Flip;
-    }
-private:
-    void m_enforceBoundaries(FluidState& state);
 };
 }

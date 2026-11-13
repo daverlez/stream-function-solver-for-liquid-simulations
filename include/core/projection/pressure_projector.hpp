@@ -9,8 +9,6 @@ class PressureProjector : public Projector {
 public:
     ProjectionStats project(FluidState& state, Real dt) override;
 
-    ProjectorType type() override { return ProjectorType::Pressure; }
-
 private:
     static VecX m_computeRHS(const FluidState& state, const std::vector<bool>& isSolid,
                              const std::vector<Index>& dof, Index numLiquidCells);
