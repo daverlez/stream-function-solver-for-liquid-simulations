@@ -33,5 +33,6 @@ void SemiLagrSurface::update(FluidState& state, Real dt) {
 
     const std::vector<bool> isSolid = state.isSolidCell();
     extrapolateIntoSolids(grid, isSolid, state.liquidPhi, m_solidExtrapolationPasses);
+    redistance(grid, state.liquidPhi);
 }
 }

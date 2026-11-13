@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <cmath>
 #include <vector>
 
 #include "core/grid/mac_grid.hpp"
@@ -44,6 +46,49 @@ TEST(LevelSet, ExtrapolateIntoSolidsReachesCornersWithMorePasses) {
     VecX twoPasses = phi;
     extrapolateIntoSolids(grid, isSolid, twoPasses, 2);
     EXPECT_EQ(twoPasses[corner], -1.0);
+}
+
+TEST(LevelSet, RedistanceRestoresScaledPlane) {
+    const MacGrid grid(Vec3i::Constant(16), 1.0 / 16);
+    VecX phi = sampleAtCells(grid, [](const Vec3& p) { return 3 * (p.x() - 0.37); });
+
+    redistance(grid, phi);
+
+    const VecX exact = sampleAtCells(grid, [](const Vec3& p) { return p.x() - 0.37; });
+    EXPECT_LT((phi - exact).cwiseAbs().maxCoeff(), 1e-9);
+}
+
+TEST(LevelSet, RedistanceApproximatesSphereAndKeepsSigns) {
+    const MacGrid grid(Vec3i::Constant(32), 1.0 / 32);
+    const Vec3 center(0.47, 0.52, 0.5);
+    const Real radius = 0.3;
+    const Real h = grid.cellSize();
+
+    VecX phi = sampleAtCells(grid, [&](const Vec3& p) {
+        return (p - center).squaredNorm() - radius * radius;
+    });
+    const VecX before = phi;
+    redistance(grid, phi);
+
+    const VecX exact =
+        sampleAtCells(grid, [&](const Vec3& p) { return (p - center).norm() - radius; });
+    Real maxError = 0;
+    for (Index cell = 0; cell < phi.size(); ++cell) {
+        EXPECT_EQ(phi[cell] < 0, before[cell] < 0);
+        if (std::abs(exact[cell]) < 4 * h)
+            maxError = std::max(maxError, std::abs(phi[cell] - exact[cell]));
+    }
+    EXPECT_LT(maxError, 0.5 * h);
+}
+
+TEST(LevelSet, RedistanceWithoutInterfaceLeavesPhiUnchanged) {
+    const MacGrid grid(Vec3i::Constant(8), 1.0 / 8);
+    VecX phi = VecX::Constant(grid.cellCount(), 3.0);
+
+    redistance(grid, phi);
+
+    EXPECT_EQ(phi.minCoeff(), 3.0);
+    EXPECT_EQ(phi.maxCoeff(), 3.0);
 }
 
 }
