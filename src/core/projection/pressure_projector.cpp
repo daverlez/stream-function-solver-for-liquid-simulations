@@ -1,5 +1,6 @@
 #include "core/projection/pressure_projector.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <utility>
 #include <vector>
@@ -14,13 +15,20 @@
 #include "oneapi/tbb/parallel_for.h"
 
 namespace sfs {
+namespace {
+
+Real surfaceFraction(Real liquidPhi, Real airPhi) {
+    return std::clamp(liquidPhi / (liquidPhi - airPhi), Real{0.01}, Real{1});
+}
+
+}
 
 ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
     const auto& grid{state.grid};
     const std::vector<bool> isSolid{state.isSolidCell()};
     const std::vector<bool> isLiquid{state.isFluidCell(isSolid)};
 
-    auto [A, dof] = m_buildLiquidMatrix(grid, isLiquid, isSolid);
+    auto [A, dof] = m_buildLiquidMatrix(grid, isLiquid, isSolid, state.liquidPhi);
 
     if (A.rows() == 0) return {};
 
@@ -128,10 +136,21 @@ void PressureProjector::m_updateVelocity(FluidState& state, const VecX& pressure
                         continue;
                     }
 
-                    if (dof[cellLow] >= 0 || dof[cellHigh] >= 0)
+                    const bool lowLiquid{dof[cellLow] >= 0};
+                    const bool highLiquid{dof[cellHigh] >= 0};
+                    const auto& phi{state.liquidPhi};
+
+                    if (lowLiquid && highLiquid) {
                         u(f) -= scale * (pressureAt(cellHigh) - pressureAt(cellLow));
-                    else
+                    } else if (lowLiquid) {
+                        const Real theta{surfaceFraction(phi(cellLow), phi(cellHigh))};
+                        u(f) -= scale * (-pressureAt(cellLow) / theta);
+                    } else if (highLiquid) {
+                        const Real theta{surfaceFraction(phi(cellHigh), phi(cellLow))};
+                        u(f) -= scale * (pressureAt(cellHigh) / theta);
+                    } else {
                         u(f) = 0;
+                    }
                 }
             }
         }
@@ -139,7 +158,8 @@ void PressureProjector::m_updateVelocity(FluidState& state, const VecX& pressure
 }
 
 std::pair<SparseMatrix, std::vector<Index>> PressureProjector::m_buildLiquidMatrix(
-    const MacGrid& grid, const std::vector<bool>& isLiquid, const std::vector<bool>& isSolid) {
+    const MacGrid& grid, const std::vector<bool>& isLiquid, const std::vector<bool>& isSolid,
+    const VecX& liquidPhi) {
     const Index cellCount{grid.cellCount()};
     const Vec3i res{grid.resolution()};
     const Real scale{1 / (grid.cellSize() * grid.cellSize())};
@@ -170,8 +190,13 @@ std::pair<SparseMatrix, std::vector<Index>> PressureProjector::m_buildLiquidMatr
                         const Index nb{grid.cellIndex(v)};
                         if (isSolid[nb]) continue;  // solid: Neumann
 
-                        diag += scale;  // liquid or air
-                        if (isLiquid[nb]) triplets.emplace_back(r, dof[nb], -scale);
+                        if (isLiquid[nb]) {
+                            diag += scale;
+                            triplets.emplace_back(r, dof[nb], -scale);
+                        } else {
+                            const Index self{grid.cellIndex(base)};
+                            diag += scale / surfaceFraction(liquidPhi(self), liquidPhi(nb));
+                        }
                     }
                 }
                 triplets.emplace_back(r, r, diag);

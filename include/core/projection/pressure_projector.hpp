@@ -18,7 +18,8 @@ private:
                                  const std::vector<Index>& dof, const std::vector<bool>& isSolid);
 
     static std::pair<SparseMatrix, std::vector<Index>> m_buildLiquidMatrix(
-        const MacGrid& grid, const std::vector<bool>& isLiquid, const std::vector<bool>& isSolid);
+        const MacGrid& grid, const std::vector<bool>& isLiquid, const std::vector<bool>& isSolid,
+        const VecX& liquidPhi);
 
     // TODO : What is the rho of the fluid
     static constexpr Real m_rho{1.0};
