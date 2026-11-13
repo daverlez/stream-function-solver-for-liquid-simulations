@@ -7,9 +7,6 @@
 
 namespace sfs {
 
-/// Returns true if cell (i, j, k) holds liquid.
-[[nodiscard]] bool isLiquidCell(const FluidState& state, int i, int j, int k);
-
 /*
  * Returns a vector of size cellCount: one value per cell, net flow out of the cell per unit volume,
  * counting each face only for its open fraction.

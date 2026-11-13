@@ -61,7 +61,7 @@ TEST(PressureProjector, ReportsStats) {
     Index liquidCells = 0;
     for (int k = 0; k < res[2]; ++k)
         for (int j = 0; j < res[1]; ++j)
-            for (int i = 0; i < res[0]; ++i) liquidCells += isLiquidCell(state, i, j, k);
+            for (int i = 0; i < res[0]; ++i) liquidCells += state.isLiquidCell({i, j, k});
 
     const ProjectionStats& stats = sim.lastProjectionStats();
     EXPECT_EQ(stats.unknowns, liquidCells);

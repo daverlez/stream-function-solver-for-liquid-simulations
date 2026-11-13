@@ -39,14 +39,20 @@ struct FluidState {
     [[nodiscard]] Vec3 velocityAt(const Vec3& position) const;
 
     /*
-     * Returns, for every cell, whether it is liquid: liquidPhi < 0 and not solid.
+     * The single definition of solid and liquid cells, used by the solver, the diagnostics and the
+     * viewer alike.
+     *
+     *  - solid     solidPhi averaged over the 8 corners of the cell (its value at the cell centre,
+     *              by trilinear interpolation) is negative.
+     *  - liquid    not solid, and liquidPhi at the cell centre is negative. The solid test matters
+     *              because liquid shapes reach into the walls on purpose.
+     *
+     * The masks answer the same questions for every cell, in the grid's linear order.
      */
-    [[nodiscard]] std::vector<bool> isFluidCell(const std::vector<bool>& isSolidCell) const;
-
-    /*
-     * Returns, for every cell, whether it is solid, by interpolation the 8 corners
-     */
-    [[nodiscard]] std::vector<bool> isSolidCell() const;
+    [[nodiscard]] bool isSolidCell(const Vec3i& cell) const;
+    [[nodiscard]] bool isLiquidCell(const Vec3i& cell) const;
+    [[nodiscard]] std::vector<bool> solidMask() const;
+    [[nodiscard]] std::vector<bool> liquidMask(const std::vector<bool>& solidMask) const;
 
 };
 

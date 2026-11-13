@@ -261,7 +261,7 @@ void Viewer::updateVelocityArrows() {
         for (int k = stride / 2; k < res[2]; k += stride)
             for (int j = stride / 2; j < res[1]; j += stride)
                 for (int i = stride / 2; i < res[0]; i += stride) {
-                    if (!isLiquidCell(state, i, j, k)) continue;
+                    if (!state.isLiquidCell({i, j, k})) continue;
                     positions.push_back(grid.cellCenter(i, j, k));
                     vectors.push_back(velocities[grid.cellIndex(i, j, k)]);
                 }

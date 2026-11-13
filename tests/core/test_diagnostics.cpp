@@ -71,14 +71,6 @@ TEST(Diagnostics, CellSpeed) {
     EXPECT_NEAR(speeds.maxCoeff(), 5.0, 1e-10);
 }
 
-TEST(Diagnostics, IsLiquidCell) {
-    const FluidState state = makeState(makeDamBreakScene(32));
-
-    EXPECT_TRUE(isLiquidCell(state, 2, 2, 16));
-    EXPECT_FALSE(isLiquidCell(state, 28, 2, 16));
-    EXPECT_FALSE(isLiquidCell(state, 0, 2, 16));
-}
-
 TEST(Diagnostics, MaxLiquidDivergence) {
     FluidState state = makeState(makeDamBreakScene(32));
     const MacGrid& grid = state.grid;

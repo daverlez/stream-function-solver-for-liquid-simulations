@@ -32,8 +32,8 @@ ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
     const auto& grid{state.grid};
     const auto assemblyStart{std::chrono::steady_clock::now()};
 
-    const std::vector<bool> isSolid{state.isSolidCell()};
-    const std::vector<bool> isLiquid{state.isFluidCell(isSolid)};
+    const std::vector<bool> isSolid{state.solidMask()};
+    const std::vector<bool> isLiquid{state.liquidMask(isSolid)};
 
     auto [A, dof] = m_buildLiquidMatrix(grid, isLiquid, isSolid, state.liquidPhi);
 

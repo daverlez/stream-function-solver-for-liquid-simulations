@@ -55,40 +55,35 @@ Vec3 FluidState::velocityAt(const Vec3& position) const {
        velocityComponentAt(2, position)
     };
 }
-std::vector<bool> FluidState::isFluidCell(const std::vector<bool>& isSolidCell) const {
+bool FluidState::isSolidCell(const Vec3i& cell) const {
+    Real sum{};
+    for (int a{}; a <= 1; a++)
+        for (int b{}; b <= 1; b++)
+            for (int c{}; c <= 1; c++) sum += solidPhi(grid.nodeIndex(cell + Vec3i(a, b, c)));
+    return sum / 8 < 0;
+}
+
+bool FluidState::isLiquidCell(const Vec3i& cell) const {
+    return !isSolidCell(cell) && liquidPhi(grid.cellIndex(cell)) < 0;
+}
+
+std::vector<bool> FluidState::solidMask() const {
+    const auto res{grid.resolution()};
+    std::vector<bool> result(grid.cellCount());
+
+    for (int k{}; k < res(2); k++)
+        for (int j{}; j < res(1); j++)
+            for (int i{}; i < res(0); i++) result[grid.cellIndex(i, j, k)] = isSolidCell({i, j, k});
+
+    return result;
+}
+
+std::vector<bool> FluidState::liquidMask(const std::vector<bool>& solidMask) const {
     const auto cellCount{grid.cellCount()};
     std::vector<bool> result(cellCount);
 
     for (Index cell = 0; cell < cellCount; ++cell)
-        result[cell] = !isSolidCell[cell] && liquidPhi(cell) < 0;
-
-    return result;
-}
-std::vector<bool> FluidState::isSolidCell() const {
-    const auto cellCount{grid.cellCount()};
-    const auto res{grid.resolution()};
-    std::vector<bool> result(cellCount);
-
-    for (int k = 0; k < res(2); ++k) {
-        for (int j{}; j < res(1); j++) {
-            for (int i{}; i < res(0); i++) {
-                Index idx = grid.cellIndex(i, j, k);
-
-                //solid phi is per node (not per cell), aaverage the 8 corners of the cells
-                Real sum{};
-                for (int a{}; a <= 1; a++) {
-                    for (int b{}; b <= 1; b++) {
-                        for (int c{}; c <= 1; c++) {
-                           sum += solidPhi(grid.nodeIndex(i+a, j+b, k+c));
-                        }
-                    }
-                }
-
-                //if negative, then it is solid
-                result[idx] = (sum / 8) < 0;
-            }
-        }
-    }
+        result[cell] = !solidMask[cell] && liquidPhi(cell) < 0;
 
     return result;
 }
