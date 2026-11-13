@@ -1,5 +1,4 @@
 #include "core/fluid_state.hpp"
-#include <tbb/parallel_for.h>
 
 namespace sfs {
 
@@ -56,47 +55,12 @@ Vec3 FluidState::velocityAt(const Vec3& position) const {
        velocityComponentAt(2, position)
     };
 }
-std::vector<bool> FluidState::isFluidCell() const {
-    const auto cellCount{grid.cellCount()};
-    const auto res{grid.resolution()};
-    std::vector<bool> result(cellCount);
-
-    tbb::parallel_for(0, res(2), [&](int k) {
-        for (int j{}; j < res(1); j++) {
-            for (int i{}; i < res(0); i++) {
-                Index idx = grid.cellIndex(i, j, k);
-
-                //if the cell is not liquid, just return
-                if (liquidPhi[idx] >= 0) {
-                    result[idx] = false;
-                    return;
-                }
-
-                //solid phi is per node (not per cell), aaverage the 8 corners of the cells
-                Real sum{};
-                for (int a{}; a <= 1; a++) {
-                    for (int b{}; b <= 1; b++) {
-                        for (int c{}; c <= 1; c++) {
-                           sum += solidPhi(grid.nodeIndex(i+a, j+b, k+c));
-                        }
-                    }
-                }
-
-                //if negative, then it is solid
-                result[idx] = (sum / 8) >= 0;
-            }
-        }
-    });
-
-    return result;
-}
 std::vector<bool> FluidState::isFluidCell(const std::vector<bool>& isSolidCell) const {
     const auto cellCount{grid.cellCount()};
     std::vector<bool> result(cellCount);
 
-    tbb::parallel_for(Index{}, cellCount, [&](Index cell) {
+    for (Index cell = 0; cell < cellCount; ++cell)
         result[cell] = !isSolidCell[cell] && liquidPhi(cell) < 0;
-    });
 
     return result;
 }
@@ -105,7 +69,7 @@ std::vector<bool> FluidState::isSolidCell() const {
     const auto res{grid.resolution()};
     std::vector<bool> result(cellCount);
 
-    tbb::parallel_for(0, res(2), [&](int k) {
+    for (int k = 0; k < res(2); ++k) {
         for (int j{}; j < res(1); j++) {
             for (int i{}; i < res(0); i++) {
                 Index idx = grid.cellIndex(i, j, k);
@@ -124,7 +88,7 @@ std::vector<bool> FluidState::isSolidCell() const {
                 result[idx] = (sum / 8) < 0;
             }
         }
-    });
+    }
 
     return result;
 }

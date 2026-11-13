@@ -41,7 +41,6 @@ struct FluidState {
     /*
      * Returns, for every cell, whether it is liquid: liquidPhi < 0 and not solid.
      */
-    [[nodiscard]] std::vector<bool> isFluidCell() const;
     [[nodiscard]] std::vector<bool> isFluidCell(const std::vector<bool>& isSolidCell) const;
 
     /*
