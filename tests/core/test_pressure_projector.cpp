@@ -52,5 +52,24 @@ TEST(PressureProjector, TiltedPoolKeepsItsVolume) {
     EXPECT_LT(maxLiquidDivergence(sim.state()), 1e-9);
 }
 
+TEST(PressureProjector, ReportsStats) {
+    Simulation sim = makePoolSimulation(0.04);
+    sim.step();
+
+    const FluidState& state = sim.state();
+    const Vec3i& res = state.grid.resolution();
+    Index liquidCells = 0;
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) liquidCells += isLiquidCell(state, i, j, k);
+
+    const ProjectionStats& stats = sim.lastProjectionStats();
+    EXPECT_EQ(stats.unknowns, liquidCells);
+    EXPECT_GT(stats.unknowns, 0);
+    EXPECT_LT(stats.residual, 1e-10);
+    EXPECT_GE(stats.assemblySeconds, 0.0);
+    EXPECT_GT(stats.solveSeconds, 0.0);
+}
+
 }
 }

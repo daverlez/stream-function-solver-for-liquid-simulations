@@ -1,6 +1,7 @@
 #include "core/projection/pressure_projector.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <iostream>
 #include <utility>
 #include <vector>
@@ -21,10 +22,16 @@ Real surfaceFraction(Real liquidPhi, Real airPhi) {
     return std::clamp(liquidPhi / (liquidPhi - airPhi), Real{0.01}, Real{1});
 }
 
+Real secondsSince(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<Real>(std::chrono::steady_clock::now() - start).count();
+}
+
 }
 
 ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
     const auto& grid{state.grid};
+    const auto assemblyStart{std::chrono::steady_clock::now()};
+
     const std::vector<bool> isSolid{state.isSolidCell()};
     const std::vector<bool> isLiquid{state.isFluidCell(isSolid)};
 
@@ -32,25 +39,35 @@ ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
 
     if (A.rows() == 0) return {};
 
+    const VecX rhs = m_computeRHS(state, isSolid, dof, A.rows());
+
+    ProjectionStats stats;
+    stats.unknowns = A.rows();
+    stats.assemblySeconds = secondsSince(assemblyStart);
+
+    const auto solveStart{std::chrono::steady_clock::now()};
     Eigen::SimplicialLDLT<SparseMatrix> solver;
     solver.compute(A);
 
     if (solver.info() != Eigen::Success) {
         std::cout << "ERROR : Could not factorize pressure matrix (not SPD? no air contact?)\n";
-        return {};
+        return stats;
     }
 
-    const VecX rhs = m_computeRHS(state, isSolid, dof, A.rows());
     const VecX pressure = solver.solve(rhs);
     if (solver.info() != Eigen::Success) {
         std::cout << "ERROR : Could not solve sparse system for pressure solver\n";
-        return {};
+        return stats;
     }
+    stats.solveSeconds = secondsSince(solveStart);
+
+    const Real rhsNorm{rhs.norm()};
+    stats.residual = rhsNorm > 0 ? (A * pressure - rhs).norm() / rhsNorm : Real{0};
 
     m_updateVelocity(state, pressure, dof, isSolid);
     extrapolateVelocity(grid, isLiquid, isSolid, state.u, m_extrapolationLayers);
 
-    return {};
+    return stats;
 }
 
 VecX PressureProjector::m_computeRHS(const FluidState& state, const std::vector<bool>& isSolid,
