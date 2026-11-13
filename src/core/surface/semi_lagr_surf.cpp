@@ -1,7 +1,10 @@
 #include <core/fluid_state.hpp>
 #include <core/operators/maths.hpp>
+#include <core/surface/level_set.hpp>
 #include <core/surface/semi_lagr_surf.hpp>
 #include <tbb/parallel_for.h>
+
+#include <vector>
 
 namespace sfs {
 void SemiLagrSurface::update(FluidState& state, Real dt) {
@@ -27,5 +30,8 @@ void SemiLagrSurface::update(FluidState& state, Real dt) {
     });
 
     state.liquidPhi = std::move(newPhi);
+
+    const std::vector<bool> isSolid = state.isSolidCell();
+    extrapolateIntoSolids(grid, isSolid, state.liquidPhi, m_solidExtrapolationPasses);
 }
 }
