@@ -14,6 +14,30 @@ TEST(Simulation, StepAdvancesTime) {
     EXPECT_DOUBLE_EQ(sim.time(), 0.02);
 }
 
+TEST(Simulation, AdvanceToLandsExactlyOnFrameTimes) {
+    Simulation sim({}, makeDamBreakScene(16));
+    const Real frame = 1.0 / 30;
+
+    for (int f = 1; f <= 30; ++f) {
+        sim.advanceTo(f * frame);
+        EXPECT_EQ(sim.time(), f * frame);
+        EXPECT_LE(sim.lastDt(), sim.settings().maxDt);
+    }
+    EXPECT_GE(sim.stepCount(), 60);
+}
+
+TEST(Simulation, AdvanceToPastTimeDoesNothing) {
+    Simulation sim({}, makeDamBreakScene(16));
+    sim.advanceTo(0.1);
+    const Index steps = sim.stepCount();
+
+    sim.advanceTo(0.05);
+    sim.advanceTo(0.1);
+
+    EXPECT_EQ(sim.stepCount(), steps);
+    EXPECT_EQ(sim.time(), 0.1);
+}
+
 TEST(Simulation, ResetRestoresInitialState) {
     Simulation sim;
     sim.step();

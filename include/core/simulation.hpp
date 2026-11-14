@@ -25,6 +25,14 @@ public:
     void reset();
     void setScene(Scene scene);
 
+    /*
+     * Steps until the simulated time is exactly targetTime, e.g. the time of the next frame. Each
+     * step respects the usual time step limit; near the target the last step is shortened, and a
+     * remainder between one and two steps is split into two equal steps to avoid a tiny last one.
+     * Does nothing if targetTime is not ahead of the current time.
+     */
+    void advanceTo(Real targetTime);
+
     [[nodiscard]] Real time() const { return m_time; }
     [[nodiscard]] Index stepCount() const { return m_stepCount; }
     [[nodiscard]] Real lastDt() const { return m_lastDt; }
@@ -53,6 +61,7 @@ private:
     ProjectionStats m_lastProjection;
 
     [[nodiscard]] Real computeTimeSetp() const;
+    void stepBy(Real dt);
     void applyBodyForces(Real dt);
 };
 

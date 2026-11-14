@@ -13,8 +13,24 @@ Simulation::Simulation(SimulationSettings settings, Scene scene)
 }
 
 void Simulation::step() {
-    const Real dt = computeTimeSetp();
+    stepBy(computeTimeSetp());
+}
 
+void Simulation::advanceTo(Real targetTime) {
+    const Real epsilon = 1e-12 * std::max(Real{1}, std::abs(targetTime));
+    while (targetTime - m_time > epsilon) {
+        const Real remaining = targetTime - m_time;
+        const Real dt = computeTimeSetp();
+        if (dt >= remaining) {
+            stepBy(remaining);
+            m_time = targetTime;
+        } else {
+            stepBy(2 * dt > remaining ? remaining / 2 : dt);
+        }
+    }
+}
+
+void Simulation::stepBy(Real dt) {
     if (m_surface) m_surface->update(m_state, dt);
     if (m_transport) m_transport->beforeProjection(m_state, dt);
     applyBodyForces(dt);
