@@ -6,8 +6,8 @@
 #include <utility>
 #include <vector>
 
+#include <Eigen/IterativeLinearSolvers>
 #include <Eigen/Sparse>
-#include <Eigen/SparseCholesky>
 #include <core/fluid_state.hpp>
 
 #include "core/grid/extrapolation.hpp"
@@ -46,23 +46,30 @@ ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
     stats.assemblySeconds = secondsSince(assemblyStart);
 
     const auto solveStart{std::chrono::steady_clock::now()};
-    Eigen::SimplicialLDLT<SparseMatrix> solver;
+    Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper,
+                             Eigen::DiagonalPreconditioner<Real>> solver;
+    solver.setTolerance(m_solverTolerance);
     solver.compute(A);
 
-    if (solver.info() != Eigen::Success) {
-        std::cout << "ERROR : Could not factorize pressure matrix (not SPD? no air contact?)\n";
-        return stats;
-    }
+    VecX guess = VecX::Zero(A.rows());
+    if (m_previousPressure.size() == grid.cellCount())
+        for (Index cell = 0; cell < grid.cellCount(); ++cell)
+            if (dof[cell] >= 0) guess[dof[cell]] = m_previousPressure[cell];
 
-    const VecX pressure = solver.solve(rhs);
-    if (solver.info() != Eigen::Success) {
-        std::cout << "ERROR : Could not solve sparse system for pressure solver\n";
-        return stats;
-    }
+    const VecX pressure = solver.solveWithGuess(rhs, guess);
+    stats.iterations = solver.iterations();
     stats.solveSeconds = secondsSince(solveStart);
+
+    if (solver.info() != Eigen::Success)
+        std::cout << "WARNING : pressure solve stopped after " << solver.iterations()
+                  << " iterations without reaching the tolerance\n";
 
     const Real rhsNorm{rhs.norm()};
     stats.residual = rhsNorm > 0 ? (A * pressure - rhs).norm() / rhsNorm : Real{0};
+
+    m_previousPressure = VecX::Zero(grid.cellCount());
+    for (Index cell = 0; cell < grid.cellCount(); ++cell)
+        if (dof[cell] >= 0) m_previousPressure[cell] = pressure[dof[cell]];
 
     m_updateVelocity(state, pressure, dof, isSolid);
     extrapolateVelocity(grid, isLiquid, isSolid, state.u, m_extrapolationLayers);

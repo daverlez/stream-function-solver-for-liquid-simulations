@@ -30,7 +30,7 @@ TEST(PressureProjector, FlatPoolStaysAtRest) {
 
     for (int step = 0; step < 60; ++step) sim.step();
 
-    EXPECT_LT(sim.state().u.cwiseAbs().maxCoeff(), 1e-9);
+    EXPECT_LT(sim.state().u.cwiseAbs().maxCoeff(), 1e-6);
     EXPECT_NEAR(liquidVolume(sim.state()), initialVolume, 1e-9);
 }
 
@@ -49,7 +49,7 @@ TEST(PressureProjector, TiltedPoolKeepsItsVolume) {
     for (int step = 0; step < 150; ++step) sim.step();
 
     EXPECT_NEAR(liquidVolume(sim.state()) / initialVolume, 1.0, 0.01);
-    EXPECT_LT(maxLiquidDivergence(sim.state()), 1e-9);
+    EXPECT_LT(maxLiquidDivergence(sim.state()), 1e-4);
 }
 
 TEST(PressureProjector, ReportsStats) {
@@ -66,7 +66,8 @@ TEST(PressureProjector, ReportsStats) {
     const ProjectionStats& stats = sim.lastProjectionStats();
     EXPECT_EQ(stats.unknowns, liquidCells);
     EXPECT_GT(stats.unknowns, 0);
-    EXPECT_LT(stats.residual, 1e-10);
+    EXPECT_GT(stats.iterations, 0);
+    EXPECT_LT(stats.residual, 2e-6);
     EXPECT_GE(stats.assemblySeconds, 0.0);
     EXPECT_GT(stats.solveSeconds, 0.0);
 }
