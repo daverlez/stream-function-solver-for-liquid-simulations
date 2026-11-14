@@ -5,6 +5,7 @@ add_library(sfs_core STATIC
     scenes/scene.cpp
     diagnostics.cpp
     fluid_state.cpp
+    recording.cpp
     simulation.cpp
     stages.cpp
     transport/semi_lagrangian.cpp
