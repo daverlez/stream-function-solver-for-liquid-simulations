@@ -1,8 +1,12 @@
 #include "app/viewer.hpp"
 
-#include <cstddef>
-#include <string>
 #include <algorithm>
+#include <cctype>
+#include <cstddef>
+#include <ctime>
+#include <exception>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
@@ -49,10 +53,49 @@ void showNodeField(polyscope::VolumeGrid* grid, const std::string& name,
     grid->addNodeScalarQuantity(name, values, type)->setEnabled(true);
 }
 
+const std::filesystem::path recordingsRoot = std::filesystem::path("output") / "recordings";
+
+std::filesystem::path makeRecordingDirectory(const std::string& sceneName) {
+    std::string name;
+    for (const char c : sceneName)
+        name += c == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+    const std::time_t now = std::time(nullptr);
+    char stamp[32];
+    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
+    return recordingsRoot / (name + "_" + stamp);
+}
+
 }
 
 Viewer::Viewer(Simulation& simulation) : m_simulation(simulation) {
     m_simulation.setScene(makeScene(m_sceneType, m_resolution));
+}
+
+void Viewer::openReplay(const std::filesystem::path& directory) {
+    RecordingReader reader(directory);
+    FluidState state;
+    const Real time = reader.load(0, state);
+
+    stopRecording();
+    m_replay.emplace(std::move(reader));
+    m_replayDirectory = directory;
+    m_replayState = std::move(state);
+    m_replayFrame = 0;
+    m_replayTime = time;
+    m_replayClock = 0;
+    m_playing = false;
+    m_message.clear();
+
+    if (m_liquidGrid) startRun();
+}
+
+void Viewer::returnToLive() {
+    m_replay.reset();
+    m_playing = false;
+    m_message.clear();
+    refreshRecordings();
+    startRun();
 }
 
 void Viewer::run() {
@@ -60,7 +103,7 @@ void Viewer::run() {
     polyscope::init();
     polyscope::state::userCallback = [this] { drawGui(); };
 
-    const MacGrid& grid = m_simulation.state().grid;
+    const MacGrid& grid = displayedState().grid;
     const Vec3 center = grid.origin() + 0.5 * grid.cellSize() * grid.resolution().cast<Real>();
     m_slicePlane = polyscope::addSceneSlicePlane();
     m_slicePlane->setPose(toGlm(center), {0.0f, 0.0f, -1.0f});
@@ -68,17 +111,29 @@ void Viewer::run() {
     m_slabPlane = polyscope::addSceneSlicePlane();
     m_slabPlane->setDrawPlane(false);
 
+    refreshRecordings();
     startRun();
     polyscope::show();
 }
 
 void Viewer::drawGui() {
-    SimulationSettings& settings = m_simulation.settings();
     syncSlabPlane();
+
+    if (m_replay)
+        drawReplayControls();
+    else
+        drawLiveControls();
+
+    drawViewControls();
+    drawStats();
+}
+
+void Viewer::drawLiveControls() {
+    SimulationSettings& settings = m_simulation.settings();
 
     if (ImGui::Button(m_playing ? "Pause" : "Play")) m_playing = !m_playing;
     ImGui::SameLine();
-    const bool stepOnce = ImGui::Button("Step");
+    const bool stepOnce = ImGui::Button(m_recorder ? "Next frame" : "Step");
     ImGui::SameLine();
     bool reset = ImGui::Button("Reset");
 
@@ -97,6 +152,7 @@ void Viewer::drawGui() {
     if (reset || sceneChanged) {
         m_playing = false;
         m_blewUp = false;
+        stopRecording();
         startRun();
     }
 
@@ -104,42 +160,122 @@ void Viewer::drawGui() {
     if (ImGui::SliderFloat("max dt", &maxDt, 1e-4f, 1e-1f, "%.4f", ImGuiSliderFlags_Logarithmic))
         settings.maxDt = maxDt;
 
+    bool recording = m_recorder.has_value();
+    if (ImGui::Checkbox("Record", &recording)) {
+        if (recording)
+            startRecording();
+        else
+            stopRecording();
+    }
+    if (m_recorder) {
+        ImGui::SameLine();
+        ImGui::Text("%lld frames -> %s", static_cast<long long>(m_recorder->frameCount()),
+                    m_recorder->directory().string().c_str());
+    }
+
+    drawRecordingsBrowser();
+    if (m_replay) return;
+
+    if ((m_playing || stepOnce) && !m_blewUp) advanceLive();
+}
+
+void Viewer::drawRecordingsBrowser() {
+    if (!ImGui::CollapsingHeader("Recordings")) return;
+
+    if (m_recordings.empty()) {
+        ImGui::TextUnformatted("No recordings in output/recordings yet.");
+    } else {
+        m_selectedRecording = std::clamp(m_selectedRecording, 0,
+                                         static_cast<int>(m_recordings.size()) - 1);
+        const std::string selected = m_recordings[m_selectedRecording].filename().string();
+        if (ImGui::BeginCombo("##recording", selected.c_str())) {
+            for (int i = 0; i < static_cast<int>(m_recordings.size()); ++i) {
+                const std::string name = m_recordings[i].filename().string();
+                if (ImGui::Selectable(name.c_str(), i == m_selectedRecording))
+                    m_selectedRecording = i;
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Open")) {
+            const std::filesystem::path directory = m_recordings[m_selectedRecording];
+            try {
+                openReplay(directory);
+            } catch (const std::exception& error) {
+                m_message = std::string("Could not open recording: ") + error.what();
+            }
+        }
+    }
+
+    if (ImGui::Button("Refresh")) refreshRecordings();
+}
+
+void Viewer::drawReplayControls() {
+    ImGui::Text("Replaying %s", m_replayDirectory.filename().string().c_str());
+    if (ImGui::Button("Back to live")) {
+        returnToLive();
+        return;
+    }
+
+    const Index last = m_replay->frameCount() - 1;
+
+    if (ImGui::Button(m_playing ? "Pause" : "Play")) {
+        m_playing = !m_playing;
+        m_replayClock = 0;
+        if (m_playing && m_replayFrame == last) showReplayFrame(0);
+    }
+
+    int frame = static_cast<int>(m_replayFrame);
+    if (ImGui::SliderInt("Frame", &frame, 0, static_cast<int>(last))) {
+        m_playing = false;
+        showReplayFrame(frame);
+    }
+
+    if (!m_playing) return;
+
+    const Real fps = m_replay->framesPerSecond() > 0 ? m_replay->framesPerSecond()
+                                                      : m_recordingFramesPerSecond;
+    m_replayClock += ImGui::GetIO().DeltaTime;
+    const auto due = static_cast<Index>(m_replayClock * fps);
+    if (due == 0) return;
+
+    m_replayClock -= static_cast<Real>(due) / fps;
+    const Index next = std::min(m_replayFrame + due, last);
+    if (next == last) m_playing = false;
+    showReplayFrame(next);
+}
+
+void Viewer::drawViewControls() {
     if (enumCombo("Field", m_fieldView,
         {"None", "Liquid phi", "Solid phi", "Divergence", "Speed"}))
         updateFieldView();
 
     if (ImGui::Checkbox("Velocity Arrows", &m_showVelocity)) updateVelocityArrows();
-
-    if ((m_playing || stepOnce) && !m_blewUp) {
-        m_simulation.step();
-
-        if (!m_simulation.isFinite()) {
-            m_blewUp = true;
-            m_playing = false;
-        }
-
-        updateVisualization();
-        updateHealth();
-    }
-
-    drawStats();
 }
 
 void Viewer::drawStats() {
     ImGui::Separator();
-    ImGui::Text("t = %.3f s   step %lld   dt = %.5f",
-        m_simulation.time(),
-        static_cast<long long>(m_simulation.stepCount()),
-        m_simulation.lastDt());
 
-    const ProjectionStats& stats = m_simulation.lastProjectionStats();
-    ImGui::Text("Projection: %lld unknowns, %lld iterations",
-        static_cast<long long>(stats.unknowns),
-        static_cast<long long>(stats.iterations));
-    ImGui::Text("Residual %.2e   assembly %.1f ms   solve %.1f ms",
-        stats.residual,
-        1e3 * stats.assemblySeconds,
-        1e3 * stats.solveSeconds);
+    if (m_replay) {
+        ImGui::Text("Replay: frame %lld / %lld   t = %.3f s",
+            static_cast<long long>(m_replayFrame),
+            static_cast<long long>(m_replay->frameCount() - 1),
+            m_replayTime);
+    } else {
+        ImGui::Text("t = %.3f s   step %lld   dt = %.5f",
+            m_simulation.time(),
+            static_cast<long long>(m_simulation.stepCount()),
+            m_simulation.lastDt());
+
+        const ProjectionStats& stats = m_simulation.lastProjectionStats();
+        ImGui::Text("Projection: %lld unknowns, %lld iterations",
+            static_cast<long long>(stats.unknowns),
+            static_cast<long long>(stats.iterations));
+        ImGui::Text("Residual %.2e   assembly %.1f ms   solve %.1f ms",
+            stats.residual,
+            1e3 * stats.assemblySeconds,
+            1e3 * stats.solveSeconds);
+    }
 
     const Real volumeChange =
         m_initialVolume > 0 ? 100 * (m_liquidVolume / m_initialVolume - 1) : 0;
@@ -149,6 +285,9 @@ void Viewer::drawStats() {
     if (m_blewUp)
         ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f),
             "Velocity is no longer finite. Reset to continue.");
+
+    if (!m_message.empty())
+        ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%s", m_message.c_str());
 }
 
 void Viewer::startRun() {
@@ -158,8 +297,89 @@ void Viewer::startRun() {
     m_initialVolume = m_liquidVolume;
 }
 
+void Viewer::startRecording() {
+    m_playing = false;
+    m_blewUp = false;
+    m_message.clear();
+    m_simulation.reset();
+    startRun();
+
+    try {
+        m_recorder.emplace(makeRecordingDirectory(m_simulation.scene().name),
+                           m_recordingFramesPerSecond, m_simulation);
+    } catch (const std::exception& error) {
+        m_recorder.reset();
+        m_message = std::string("Could not start recording: ") + error.what();
+    }
+}
+
+void Viewer::stopRecording() {
+    if (!m_recorder) return;
+    m_recorder.reset();
+    refreshRecordings();
+}
+
+void Viewer::refreshRecordings() {
+    namespace fs = std::filesystem;
+
+    m_recordings.clear();
+    std::error_code error;
+    for (const fs::directory_entry& entry : fs::directory_iterator(recordingsRoot, error))
+        if (entry.is_directory(error) && fs::exists(entry.path() / "static.sfsf", error))
+            m_recordings.push_back(entry.path());
+
+    const auto stamp = [](const fs::path& path) {
+        const std::string name = path.filename().string();
+        return name.substr(name.find_last_of('_') + 1);
+    };
+    std::sort(m_recordings.begin(), m_recordings.end(),
+              [&](const fs::path& a, const fs::path& b) { return stamp(a) > stamp(b); });
+    m_selectedRecording = 0;
+}
+
+void Viewer::advanceLive() {
+    try {
+        if (m_recorder) {
+            m_simulation.advanceTo(m_recorder->nextFrameTime());
+            m_recorder->record(m_simulation);
+        } else {
+            m_simulation.step();
+        }
+    } catch (const std::exception& error) {
+        stopRecording();
+        m_playing = false;
+        m_message = std::string("Recording stopped: ") + error.what();
+    }
+
+    if (!m_simulation.isFinite()) {
+        m_blewUp = true;
+        m_playing = false;
+    }
+
+    updateVisualization();
+    updateHealth();
+}
+
+void Viewer::showReplayFrame(Index frame) {
+    try {
+        m_replayTime = m_replay->load(frame, m_replayState);
+        m_replayFrame = frame;
+    } catch (const std::exception& error) {
+        m_playing = false;
+        m_message = error.what();
+        return;
+    }
+
+    updateVisualization();
+    updateHealth();
+}
+
+const FluidState& Viewer::displayedState() const {
+    return m_replay ? m_replayState : m_simulation.state();
+}
+
 void Viewer::registerGrids() {
-    const FluidState& state = m_simulation.state();
+    const FluidState& state = displayedState();
     const MacGrid& grid = state.grid;
     const Vec3i& res = grid.resolution();
 
@@ -187,7 +407,7 @@ void Viewer::registerGrids() {
 }
 
 void Viewer::updateVisualization() {
-    const FluidState& state = m_simulation.state();
+    const FluidState& state = displayedState();
 
     auto* liquidPhi = m_liquidGrid->addNodeScalarQuantity("liquid phi", state.liquidPhi);
     liquidPhi->setGridcubeVizEnabled(false);
@@ -207,7 +427,7 @@ void Viewer::updateVisualization() {
 }
 
 void Viewer::updateHealth() {
-    const FluidState& state = m_simulation.state();
+    const FluidState& state = displayedState();
     m_maxDivergence = maxLiquidDivergence(state);
     m_liquidVolume = liquidVolume(state);
 }
@@ -215,7 +435,7 @@ void Viewer::updateHealth() {
 void Viewer::updateFieldView() {
     using polyscope::DataType;
 
-    const FluidState& state = m_simulation.state();
+    const FluidState& state = displayedState();
     const bool visible = m_fieldView != FieldView::None;
 
     m_fieldGrid->removeAllQuantities();
@@ -244,12 +464,12 @@ void Viewer::updateFieldView() {
 
 void Viewer::syncSlabPlane() {
     const glm::vec3 normal = m_slicePlane->getNormal();
-    const auto h = static_cast<float>(m_simulation.state().grid.cellSize());
+    const auto h = static_cast<float>(displayedState().grid.cellSize());
     m_slabPlane->setPose(m_slicePlane->getCenter() + h * normal, -normal);
 }
 
 void Viewer::updateVelocityArrows() {
-    const FluidState& state = m_simulation.state();
+    const FluidState& state = displayedState();
     const MacGrid& grid = state.grid;
     const Vec3i& res = grid.resolution();
     const int stride = std::max(1, res.maxCoeff() / 16);
