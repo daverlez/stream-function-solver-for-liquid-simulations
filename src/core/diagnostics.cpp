@@ -2,13 +2,30 @@
 #include <cmath>
 
 #include "core/diagnostics.hpp"
-#include "core/operators/operators.hpp"
 
 namespace sfs {
 
 VecX cellDivergence(const FluidState& state) {
-    const VecX flux = state.openFaceFractions.cwiseProduct(state.u);
-    return divergence(state.grid) * flux;
+    const MacGrid& grid = state.grid;
+    const Vec3i& res = grid.resolution();
+    const Real invH = 1 / grid.cellSize();
+    VecX div(grid.cellCount());
+
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) {
+                const Vec3i c(i, j, k);
+                Real outflow = 0;
+                for (int axis = 0; axis < 3; ++axis) {
+                    const Index low = grid.faceIndex(axis, c);
+                    const Index high = grid.faceIndex(axis, c + Vec3i::Unit(axis));
+                    outflow += state.openFaceFractions[high] * state.u[high] -
+                               state.openFaceFractions[low] * state.u[low];
+                }
+                div[grid.cellIndex(c)] = outflow * invH;
+            }
+
+    return div;
 }
 
 std::vector<Vec3> cellVelocities(const FluidState& state) {

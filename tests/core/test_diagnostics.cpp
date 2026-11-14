@@ -5,6 +5,7 @@
 
 #include "core/diagnostics.hpp"
 #include "core/grid/sampling.hpp"
+#include "core/operators/operators.hpp"
 #include "core/scenes/scene.hpp"
 
 namespace sfs {
@@ -32,6 +33,15 @@ TEST(Diagnostics, CellDivergenceOfLinearField) {
 
     const VecX div = cellDivergence(state);     // Expected: 4.0 at every cell
     EXPECT_LT((div - VecX::Constant(state.grid.cellCount(), 4.0)).cwiseAbs().maxCoeff(), 1e-10);
+}
+
+TEST(Diagnostics, CellDivergenceMatchesTheDivergenceOperator) {
+    FluidState state = makeEmptyState();
+    state.u = VecX::Random(state.grid.faceCount());
+    state.openFaceFractions = 0.5 * (VecX::Random(state.grid.faceCount()).array() + 1);
+
+    const VecX expected = divergence(state.grid) * state.openFaceFractions.cwiseProduct(state.u);
+    EXPECT_LT((cellDivergence(state) - expected).cwiseAbs().maxCoeff(), 1e-12);
 }
 
 TEST(Diagnostics, CellDivergenceIgnoresClosedFaces) {
