@@ -3,9 +3,9 @@
 #include <stdexcept>
 
 #include "core/fluid_state.hpp"
-#include "core/mesh_export.hpp"
-#include "core/ply.hpp"
-#include "core/recording.hpp"
+#include "core/io/mesh_export.hpp"
+#include "core/io/ply.hpp"
+#include "core/io/recording.hpp"
 #include "core/surface/surface_mesh.hpp"
 
 namespace sfs {

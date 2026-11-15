@@ -7,7 +7,7 @@
 
 #include "core/common/types.hpp"
 #include "core/fluid_state.hpp"
-#include "core/recording.hpp"
+#include "core/io/recording.hpp"
 #include "core/scenes/scene.hpp"
 
 namespace polyscope {

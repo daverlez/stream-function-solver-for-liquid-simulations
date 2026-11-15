@@ -9,7 +9,7 @@
 #include <stdexcept>
 #include <string>
 
-#include "core/ply.hpp"
+#include "core/io/ply.hpp"
 
 namespace sfs {
 namespace {

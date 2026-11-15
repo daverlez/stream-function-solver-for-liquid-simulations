@@ -1,20 +1,20 @@
 add_library(sfs_core STATIC
-    grid/extrapolation.cpp
-    grid/sampling.cpp
-    operators/operators.cpp
-    scenes/scene.cpp
     diagnostics.cpp
     fluid_state.cpp
-    mesh_export.cpp
-    ply.cpp
-    recording.cpp
     simulation.cpp
     stages.cpp
-    transport/semi_lagrangian.cpp
+    grid/extrapolation.cpp
+    grid/sampling.cpp
+    io/mesh_export.cpp
+    io/ply.cpp
+    io/recording.cpp
+    operators/operators.cpp
     projection/pressure_projector.cpp
-        surface/semi_lagr_surf.cpp
+    scenes/scene.cpp
     surface/level_set.cpp
+    surface/semi_lagr_surf.cpp
     surface/surface_mesh.cpp
+    transport/semi_lagrangian.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 

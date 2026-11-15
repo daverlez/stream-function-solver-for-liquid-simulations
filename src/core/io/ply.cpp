@@ -3,7 +3,7 @@
 #include <fstream>
 #include <stdexcept>
 
-#include "core/ply.hpp"
+#include "core/io/ply.hpp"
 
 namespace sfs {
 

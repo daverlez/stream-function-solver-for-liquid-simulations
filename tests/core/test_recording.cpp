@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "core/recording.hpp"
+#include "core/io/recording.hpp"
 #include "core/simulation.hpp"
 
 namespace sfs {

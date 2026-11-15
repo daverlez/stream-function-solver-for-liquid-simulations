@@ -2,7 +2,7 @@
 #include <filesystem>
 #include <iostream>
 
-#include "core/mesh_export.hpp"
+#include "core/io/mesh_export.hpp"
 
 int main(int argc, char** argv) {
     if (argc != 2 && argc != 3) {

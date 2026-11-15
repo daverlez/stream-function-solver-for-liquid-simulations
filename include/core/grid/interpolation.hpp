@@ -1,7 +1,10 @@
 #pragma once
 
-#include <core/common/types.hpp>
-#include <core/grid/mac_grid.hpp>
+#include <algorithm>
+#include <cmath>
+
+#include "core/common/types.hpp"
+#include "core/grid/mac_grid.hpp"
 
 namespace sfs {
 inline Real trilinearInter(const Vec3& position, const VecX& values, const MacGrid& grid) {
