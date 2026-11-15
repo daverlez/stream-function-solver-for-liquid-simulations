@@ -6,7 +6,9 @@
 #include <numbers>
 #include <utility>
 
+#include "core/fluid_state.hpp"
 #include "core/grid/sampling.hpp"
+#include "core/scenes/scene.hpp"
 #include "core/surface/surface_mesh.hpp"
 
 namespace sfs {
@@ -28,6 +30,24 @@ bool isClosed(const TriangleMesh& mesh) {
         if (count != 1 || twin == uses.end() || twin->second != 1) return false;
     }
     return true;
+}
+
+FluidState makeState(const Scene& scene) {
+    FluidState state;
+    state.allocate(scene.makeGrid());
+    state.liquidPhi = sampleAtCells(state.grid, scene.liquid);
+    state.solidPhi = sampleAtNodes(state.grid, scene.solid);
+    return state;
+}
+
+std::pair<Vec3, Vec3> bounds(const TriangleMesh& mesh) {
+    Vec3 low = Vec3::Constant(1e30);
+    Vec3 high = Vec3::Constant(-1e30);
+    for (const Vec3& vertex : mesh.vertices) {
+        low = low.cwiseMin(vertex);
+        high = high.cwiseMax(vertex);
+    }
+    return {low, high};
 }
 
 TEST(SurfaceMesh, NoZeroCrossingGivesNoTriangles) {
@@ -72,6 +92,35 @@ TEST(SurfaceMesh, AmbiguousCubesStillGiveAClosedMesh) {
                     phi[lattice.nodeIndex(i, j, k)] = 1;
 
     EXPECT_TRUE(isClosed(marchingCubes(lattice, phi)));
+}
+
+TEST(SurfaceMesh, LiquidMeshIsClosedAndStopsAtTheWalls) {
+    const FluidState state = makeState(makeDamBreakScene(32));
+    const Real h = state.grid.cellSize();
+    const TriangleMesh mesh = liquidSurfaceMesh(state);
+
+    EXPECT_TRUE(isClosed(mesh));
+    const Real exact = (0.4 - h) * (0.6 - h) * (1 - 2 * h);
+    EXPECT_NEAR(enclosedVolume(mesh), exact, 0.02 * exact);
+
+    const auto [low, high] = bounds(mesh);
+    EXPECT_LT((low - Vec3::Constant(h)).cwiseAbs().maxCoeff(), 1e-9);
+    EXPECT_LT((high - Vec3(0.4, 0.6, 1 - h)).cwiseAbs().maxCoeff(), 1e-9);
+}
+
+TEST(SurfaceMesh, SolidMeshIsInsetAndFacesTheFluid) {
+    const FluidState state = makeState(makeDamBreakScene(32));
+    const Real h = state.grid.cellSize();
+    const Real inset = 0.1 * h;
+    const TriangleMesh mesh = solidSurfaceMesh(state, inset);
+
+    EXPECT_TRUE(isClosed(mesh));
+    const Real side = 1 - 2 * (h - inset);
+    EXPECT_NEAR(enclosedVolume(mesh), -side * side * side, 1e-3);
+
+    const auto [low, high] = bounds(mesh);
+    EXPECT_LT((low - Vec3::Constant(h - inset)).cwiseAbs().maxCoeff(), 1e-9);
+    EXPECT_LT((high - Vec3::Constant(1 - h + inset)).cwiseAbs().maxCoeff(), 1e-9);
 }
 
 }

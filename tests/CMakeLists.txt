@@ -7,6 +7,7 @@ add_executable(sfs_tests
     core/test_level_set.cpp
     core/test_mac_grid.cpp
     core/test_operators.cpp
+    core/test_ply.cpp
     core/test_pressure_projector.cpp
     core/test_recording.cpp
     core/test_sampling.cpp

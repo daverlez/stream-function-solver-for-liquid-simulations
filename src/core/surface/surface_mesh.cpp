@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <cstdint>
 
+#include "core/fluid_state.hpp"
 #include "core/surface/surface_mesh.hpp"
 
 namespace sfs {
@@ -106,6 +108,31 @@ TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues) {
             }
 
     return mesh;
+}
+
+TriangleMesh liquidSurfaceMesh(const FluidState& state) {
+    const MacGrid& grid = state.grid;
+    const Vec3i& res = grid.resolution();
+    const Real h = grid.cellSize();
+    const MacGrid cellCentres(res - Vec3i::Ones(), h, grid.origin() + Vec3::Constant(h / 2));
+    VecX phi(grid.cellCount());
+
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) {
+                const Vec3i cell(i, j, k);
+                Real solidPhi = 0;
+                for (int corner = 0; corner < 8; ++corner)
+                    solidPhi += state.solidPhi[grid.nodeIndex(cell + cornerOffset(corner))];
+                const Index c = grid.cellIndex(cell);
+                phi[c] = std::max(state.liquidPhi[c], -solidPhi / 8);
+            }
+
+    return marchingCubes(cellCentres, phi);
+}
+
+TriangleMesh solidSurfaceMesh(const FluidState& state, Real inset) {
+    return marchingCubes(state.grid, (state.solidPhi.array() + inset).matrix());
 }
 
 }

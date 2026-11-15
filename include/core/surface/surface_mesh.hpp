@@ -7,6 +7,8 @@
 
 namespace sfs {
 
+struct FluidState;
+
 struct TriangleMesh {
     std::vector<Vec3> vertices;
     std::vector<Vec3i> triangles;
@@ -26,5 +28,20 @@ struct TriangleMesh {
  * per triangle.
  */
 TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues);
+
+/*
+ * The surface of the liquid: the zero level of liquidPhi, cut off where it enters the solids so
+ * that the mesh stays closed where the liquid touches a wall. liquidPhi lives at cell centres, so
+ * it is meshed on the lattice whose nodes are the cell centres; solidPhi is taken at the cell
+ * centres as the average of the eight corners, as in FluidState::isSolidCell.
+ */
+TriangleMesh liquidSurfaceMesh(const FluidState& state);
+
+/*
+ * The surface of the solids, moved `inset` into them so that it does not coincide with the liquid
+ * surface where the liquid touches a wall (two coinciding surfaces flicker when rendered). Its
+ * normals point out of the solids, into the fluid domain.
+ */
+TriangleMesh solidSurfaceMesh(const FluidState& state, Real inset);
 
 }
