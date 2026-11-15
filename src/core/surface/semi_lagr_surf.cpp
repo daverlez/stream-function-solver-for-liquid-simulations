@@ -1,5 +1,5 @@
 #include <core/fluid_state.hpp>
-#include <core/operators/maths.hpp>
+#include "core/grid/interpolation.hpp"
 #include <core/surface/level_set.hpp>
 #include <core/surface/semi_lagr_surf.hpp>
 #include <tbb/parallel_for.h>
