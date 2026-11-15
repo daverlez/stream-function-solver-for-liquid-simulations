@@ -12,6 +12,8 @@ C. Wojtan, ACM TOG 34(4), SIGGRAPH 2015) for the Physically-Based Simulation cou
 - **Linux**: GLFW needs the X11 and OpenGL development packages, e.g. on Ubuntu
   `sudo apt install xorg-dev libgl-dev`.
 - **Windows**: run CMake from a *Developer PowerShell* so that Ninja finds MSVC.
+- Optional, for rendering videos: [Blender](https://www.blender.org) ≥ 4.2 and
+  [ffmpeg](https://ffmpeg.org) (on macOS: `brew install --cask blender` and `brew install ffmpeg`).
 
 ## Build, test, run
 
@@ -57,6 +59,36 @@ preset in `CMakeUserPresets.json` (git-ignored, because the paths are machine-sp
 
 The C compiler stays Apple Clang: GLFW's Objective-C code built with LLVM 23 doesn't link with
 Apple's linker. Only our own C++ targets are instrumented anyway.
+
+## Recording and rendering
+
+Tick **Record** in the viewer's panel to save the run, 30 frames per simulated second, to
+`output/recordings/<scene>_<date>-<time>/` (relative to the directory the viewer was started
+from). The **Recordings** section of the panel replays them, and so does
+`sfs_app --replay RECORDING_DIRECTORY`.
+
+Rendering a recording takes two steps: `sfs_export` turns every frame into meshes (marching cubes
+on the level sets, saved as PLY files), and a Blender script renders them in the style of the
+paper's figures:
+
+```sh
+BLENDER=/Your/Path/To/Blender
+./build/relwithdebinfo/bin/sfs_export RECORDING_DIRECTORY
+$BLENDER -b -P scripts/render.py -- RECORDING_DIRECTORY/meshes
+```
+
+The `renders` folder gets one PNG per frame and, if ffmpeg is on the `PATH`, `video.mp4`. Options
+of `render.py` go after the `--`:
+
+| Option                   | Default                       | Notes                                                    |
+|--------------------------|-------------------------------|----------------------------------------------------------|
+| `--engine eevee\|cycles` | `eevee`                       | Eevee rasterizes, about a second per 1280x720 frame; Cycles path traces (slower, and its first run compiles the GPU kernels for about a minute) |
+| `--resolution W H`       | `1280 720`                    | `--resolution 640 360 --samples 16` gives a quick preview |
+| `--samples N`            | `64`                          |                                                          |
+| `--frames FIRST LAST`    | all frames                    |                                                          |
+| `--output DIRECTORY`     | `RECORDING_DIRECTORY/renders` |                                                          |
+
+Colours, camera and lights are constants at the top of `scripts/render.py`.
 
 ## Dependencies
 
