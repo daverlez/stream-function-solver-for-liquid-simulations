@@ -12,6 +12,7 @@ add_executable(sfs_tests
     core/test_sampling.cpp
     core/test_scene.cpp
     core/test_simulation.cpp
+    core/test_surface_mesh.cpp
 )
 
 target_link_libraries(sfs_tests PRIVATE sfs::core GTest::gtest_main)

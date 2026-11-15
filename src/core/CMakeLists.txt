@@ -12,6 +12,7 @@ add_library(sfs_core STATIC
     projection/pressure_projector.cpp
         surface/semi_lagr_surf.cpp
     surface/level_set.cpp
+    surface/surface_mesh.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 
