@@ -74,14 +74,18 @@ void Flip::afterProjection(FluidState& state, Real dt) {
     const auto solid = state.solidMask();
     const auto liquid = state.liquidMask(solid);
     extrapolateVelocity(grid, liquid, solid, state.u, 3);
+    // first part of PIC weighting 
+    for (int n = 0; n < part_size; n++) {
+        particles.velocities[n] = m_alpha * particles.velocities[n] + (1 - m_alpha) * state.velocityAt(particles.positions[n]);
+    }
     // then calculate the change 
     VecX du = state.u - m_uOld; 
     VecX uNew = state.u;
     // so that you can use built-in methods to sample the change 
     state.u = du;
-    // velocity updates
+    // velocity updates (and second part of PIC weighting)
     for (int n = 0; n < part_size; n++) {
-        particles.velocities[n] += state.velocityAt(particles.positions[n]);
+        particles.velocities[n] += m_alpha * state.velocityAt(particles.positions[n]);
     }
     state.u = uNew;
     // advection updates 
@@ -107,7 +111,7 @@ void Flip::afterProjection(FluidState& state, Real dt) {
             }
         }
         particles.positions[n] = position;
-        // TODO clamp here? smooth out FLIP with PIC?   
+        // TODO clamping needed here? 
     }
 
 }

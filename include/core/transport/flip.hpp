@@ -14,6 +14,8 @@ public:
 
     void afterProjection(FluidState& state, Real dt) override;
 
+    static constexpr Real m_alpha{0.95};
+
     static constexpr Real m_eps{1e-12};
 
 private:
