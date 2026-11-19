@@ -33,7 +33,7 @@ std::vector<bool> closedFaceMask(const FluidState& state) {
     return closedFaces;
 }
 
-SparseMatrix streamFunctionProjection(const MacGrid& grid, const std::vector<bool>& closedFaces) {
+SparseMatrix streamFunctionBasis(const MacGrid& grid, const std::vector<bool>& closedFaces) {
     const auto isClosed = [&](int axis, const Vec3i& face) {
         const Vec3i faceRes = grid.faceResolution(axis);
         if ((face.array() < 0).any() || (face.array() >= faceRes.array()).any()) return false;

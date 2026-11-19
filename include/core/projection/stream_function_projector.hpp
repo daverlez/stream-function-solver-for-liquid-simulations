@@ -12,7 +12,7 @@ struct FluidState;
 /*
  * Returns one flag per face: true if no velocity may cross it. A face is closed if:
  *  - it lies on the boundary of the grid
- *  - one of tis two cells is solid (FluidState::isSolidCell)
+ *  - one of its two cells is solid (FluidState::isSolidCell)
  *  - if less than 1% of its area is open (Section 5.1 from the paper)
  */
 std::vector<bool> closedFaceMask(const FluidState& state);
