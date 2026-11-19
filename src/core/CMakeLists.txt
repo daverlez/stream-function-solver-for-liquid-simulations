@@ -14,9 +14,11 @@ add_library(sfs_core STATIC
     projection/stream_function_projection.cpp
     scenes/scene.cpp
     surface/level_set.cpp
+    surface/particle_surf.cpp
     surface/semi_lagr_surf.cpp
     surface/surface_mesh.cpp
     transport/semi_lagrangian.cpp
+    transport/flip.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 
