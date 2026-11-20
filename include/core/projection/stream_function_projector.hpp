@@ -5,6 +5,8 @@
 #include "core/common/types.hpp"
 #include "core/grid/mac_grid.hpp"
 
+#include "projector.hpp"
+
 namespace sfs {
 
 struct FluidState;
@@ -27,5 +29,17 @@ std::vector<bool> closedFaceMask(const FluidState& state);
  * scalar field, following paper implementation).
  */
 SparseMatrix streamFunctionBasis(const MacGrid& grid, const std::vector<bool>& closedFaces);
+
+class StreamFunctionProjector : public Projector {
+public:
+    /*
+     * Projection with a stream function: solvers for psi on the edges and sets u = curl psi.
+     *
+     * (TODO: the current version treats the whole domain as liquid. Free surface to be added)
+     */
+    ProjectionStats project(FluidState& state, Real dt) override;
+private:
+    static constexpr Real m_solverTolerance = 1e-6;
+}
 
 }
