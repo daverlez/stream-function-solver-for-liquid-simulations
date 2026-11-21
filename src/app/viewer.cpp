@@ -12,9 +12,9 @@
 #include <imgui.h>
 #include <polyscope/point_cloud.h>
 #include <polyscope/polyscope.h>
+#include <polyscope/slice_plane.h>
 #include <polyscope/surface_mesh.h>
 #include <polyscope/volume_grid.h>
-#include <polyscope/slice_plane.h>
 
 #include "core/diagnostics.hpp"
 #include "core/simulation.hpp"
@@ -29,9 +29,8 @@ glm::vec3 toGlm(const Vec3& v) {
 }
 
 glm::uvec3 toGlm(const Vec3i& v) {
-    return { static_cast<unsigned>(v.x()),
-                static_cast<unsigned>(v.y()),
-                static_cast<unsigned>(v.z()) };
+    return {static_cast<unsigned>(v.x()), static_cast<unsigned>(v.y()),
+            static_cast<unsigned>(v.z())};
 }
 
 // Helper: shows an ImGui drop-down for any picked enum.
@@ -43,13 +42,13 @@ bool enumCombo(const char* label, Enum& value, const char* const (&names)[N]) {
     return true;
 }
 
-void showCellField(polyscope::VolumeGrid* grid, const std::string& name,
-                    const VecX& values, polyscope::DataType type) {
+void showCellField(polyscope::VolumeGrid* grid, const std::string& name, const VecX& values,
+                   polyscope::DataType type) {
     grid->addCellScalarQuantity(name, values, type)->setEnabled(true);
 }
 
-void showNodeField(polyscope::VolumeGrid* grid, const std::string& name,
-                    const VecX& values, polyscope::DataType type) {
+void showNodeField(polyscope::VolumeGrid* grid, const std::string& name, const VecX& values,
+                   polyscope::DataType type) {
     grid->addNodeScalarQuantity(name, values, type)->setEnabled(true);
 }
 
@@ -140,7 +139,9 @@ void Viewer::drawLiveControls() {
     reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip"});
     reset |= enumCombo("Projector", settings.projector, {"Pressure", "StreamFunction"});
 
-    bool sceneChanged = enumCombo("Scene", m_sceneType, {"Dam break", "Dam break holes", "Sphere drop", "Air bubble"});
+    bool sceneChanged =
+        enumCombo("Scene", m_sceneType,
+                  {"Dam break", "Dam break holes", "Sphere drop", "Air bubble", "HourGlass"});
     ImGui::SliderInt("Resolution", &m_resolution, 8, 128);
     sceneChanged |= ImGui::IsItemDeactivatedAfterEdit();
 
@@ -185,8 +186,8 @@ void Viewer::drawRecordingsBrowser() {
     if (m_recordings.empty()) {
         ImGui::TextUnformatted("No recordings in output/recordings yet.");
     } else {
-        m_selectedRecording = std::clamp(m_selectedRecording, 0,
-                                         static_cast<int>(m_recordings.size()) - 1);
+        m_selectedRecording =
+            std::clamp(m_selectedRecording, 0, static_cast<int>(m_recordings.size()) - 1);
         const std::string selected = m_recordings[m_selectedRecording].filename().string();
         if (ImGui::BeginCombo("##recording", selected.c_str())) {
             for (int i = 0; i < static_cast<int>(m_recordings.size()); ++i) {
@@ -233,8 +234,8 @@ void Viewer::drawReplayControls() {
 
     if (!m_playing) return;
 
-    const Real fps = m_replay->framesPerSecond() > 0 ? m_replay->framesPerSecond()
-                                                      : m_recordingFramesPerSecond;
+    const Real fps =
+        m_replay->framesPerSecond() > 0 ? m_replay->framesPerSecond() : m_recordingFramesPerSecond;
     m_replayClock += ImGui::GetIO().DeltaTime;
     const auto due = static_cast<Index>(m_replayClock * fps);
     if (due == 0) return;
@@ -246,8 +247,7 @@ void Viewer::drawReplayControls() {
 }
 
 void Viewer::drawViewControls() {
-    if (enumCombo("Field", m_fieldView,
-        {"None", "Liquid phi", "Solid phi", "Divergence", "Speed"}))
+    if (enumCombo("Field", m_fieldView, {"None", "Liquid phi", "Solid phi", "Divergence", "Speed"}))
         updateFieldView();
 
     if (ImGui::Checkbox("Velocity Arrows", &m_showVelocity)) updateVelocityArrows();
@@ -257,34 +257,28 @@ void Viewer::drawStats() {
     ImGui::Separator();
 
     if (m_replay) {
-        ImGui::Text("Replay: frame %lld / %lld   t = %.3f s",
-            static_cast<long long>(m_replayFrame),
-            static_cast<long long>(m_replay->frameCount() - 1),
-            m_replayTime);
+        ImGui::Text("Replay: frame %lld / %lld   t = %.3f s", static_cast<long long>(m_replayFrame),
+                    static_cast<long long>(m_replay->frameCount() - 1), m_replayTime);
     } else {
-        ImGui::Text("t = %.3f s   step %lld   dt = %.5f",
-            m_simulation.time(),
-            static_cast<long long>(m_simulation.stepCount()),
-            m_simulation.lastDt());
+        ImGui::Text("t = %.3f s   step %lld   dt = %.5f", m_simulation.time(),
+                    static_cast<long long>(m_simulation.stepCount()), m_simulation.lastDt());
 
         const ProjectionStats& stats = m_simulation.lastProjectionStats();
         ImGui::Text("Projection: %lld unknowns, %lld iterations",
-            static_cast<long long>(stats.unknowns),
-            static_cast<long long>(stats.iterations));
-        ImGui::Text("Residual %.2e   assembly %.1f ms   solve %.1f ms",
-            stats.residual,
-            1e3 * stats.assemblySeconds,
-            1e3 * stats.solveSeconds);
+                    static_cast<long long>(stats.unknowns),
+                    static_cast<long long>(stats.iterations));
+        ImGui::Text("Residual %.2e   assembly %.1f ms   solve %.1f ms", stats.residual,
+                    1e3 * stats.assemblySeconds, 1e3 * stats.solveSeconds);
     }
 
     const Real volumeChange =
         m_initialVolume > 0 ? 100 * (m_liquidVolume / m_initialVolume - 1) : 0;
-    ImGui::Text("Liquid: max divergence %.2e   volume %.4f (%+.2f%%)",
-        m_maxDivergence, m_liquidVolume, volumeChange);
+    ImGui::Text("Liquid: max divergence %.2e   volume %.4f (%+.2f%%)", m_maxDivergence,
+                m_liquidVolume, volumeChange);
 
     if (m_blewUp)
         ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f),
-            "Velocity is no longer finite. Reset to continue.");
+                           "Velocity is no longer finite. Reset to continue.");
 
     if (!m_message.empty())
         ImGui::TextColored(ImVec4(1.0f, 0.3f, 0.3f, 1.0f), "%s", m_message.c_str());
@@ -383,27 +377,21 @@ void Viewer::registerGrids() {
     const MacGrid& grid = state.grid;
     const Vec3i& res = grid.resolution();
 
-    m_liquidGrid = polyscope::registerVolumeGrid(
-        "liquid",
-        toGlm(res),
-        toGlm(grid.cellCenter(0, 0, 0)),
-        toGlm(grid.cellCenter(res[0] - 1, res[1] - 1, res[2] - 1))
-    );
+    m_liquidGrid =
+        polyscope::registerVolumeGrid("liquid", toGlm(res), toGlm(grid.cellCenter(0, 0, 0)),
+                                      toGlm(grid.cellCenter(res[0] - 1, res[1] - 1, res[2] - 1)));
     m_liquidGrid->setIgnoreSlicePlane(m_slabPlane->name, true);
 
-    m_fieldGrid = polyscope::registerVolumeGrid(
-        "fields",
-        toGlm(grid.nodeResolution()),
-        toGlm(grid.nodePosition(0, 0, 0)),
-        toGlm(grid.nodePosition(res[0], res[1], res[2]))
-    );
+    m_fieldGrid = polyscope::registerVolumeGrid("fields", toGlm(grid.nodeResolution()),
+                                                toGlm(grid.nodePosition(0, 0, 0)),
+                                                toGlm(grid.nodePosition(res[0], res[1], res[2])));
 
     auto* solidPhi = m_fieldGrid->addNodeScalarQuantity("solid phi", state.solidPhi);
     solidPhi->setIsosurfaceLevel(0.0f);
     solidPhi->registerIsosurfaceAsMesh("solid surface")
-            ->setSurfaceColor({0.6f, 0.6f, 0.6f})
-            ->setTransparency(0.25f)
-            ->setIgnoreSlicePlane(m_slabPlane->name, true);
+        ->setSurfaceColor({0.6f, 0.6f, 0.6f})
+        ->setTransparency(0.25f)
+        ->setIgnoreSlicePlane(m_slabPlane->name, true);
 }
 
 void Viewer::updateVisualization() {
