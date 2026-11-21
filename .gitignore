@@ -40,10 +40,14 @@ compile_commands.json
 .cache/
 .clangd/
 
-output/
-renders/
+# output/
+# renders/
+*.sfsf
+meshes/
+*.png
 *.mp4
 *.mov
+
 imgui.ini
 .polyscope.ini
 screenshot_*.png
