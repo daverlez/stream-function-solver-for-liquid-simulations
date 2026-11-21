@@ -141,7 +141,8 @@ void Viewer::drawLiveControls() {
 
     bool sceneChanged =
         enumCombo("Scene", m_sceneType,
-                  {"Dam break", "Dam break holes", "Sphere drop", "Air bubble", "HourGlass"});
+                  {"Dam break", "Dam break holes", "Sphere drop", "Air bubble", "HourGlass",
+                   "Oblique dam"});
     ImGui::SliderInt("Resolution", &m_resolution, 8, 128);
     sceneChanged |= ImGui::IsItemDeactivatedAfterEdit();
 

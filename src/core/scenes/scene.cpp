@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 #include "core/common/types.hpp"
 
@@ -130,6 +131,35 @@ Scene makeHourglassScene(int resolution) {
     return scene;
 }
 
+Scene makeObliqueDamScene(int resolution, Real angleDegrees) {
+    Scene scene = makeClosedUnitCube("Oblique dam", resolution);
+
+    const Real angle = angleDegrees * std::numbers::pi / 180;
+    const Real cosA = std::cos(angle);
+    const Real sinA = std::sin(angle);
+
+    // Block on the floor, in its own frame: 0.1 thick (x), 0.4 long (z), 0.5 tall. It reaches
+    // below the floor so that it merges with the container wall.
+    const Vec3 blockCenter(0.65, 0, 0.5);
+    const Vec3 blockLo(-0.05, -1, -0.2);
+    const Vec3 blockHi(0.05, 0.5, 0.2);
+
+    auto container = scene.solid;
+    scene.solid = [=](const Vec3& p) {
+        const Vec3 d = p - blockCenter;
+        // Rotation about y, into the block's frame
+        const Vec3 q(cosA * d.x() - sinA * d.z(), d.y(), sinA * d.x() + cosA * d.z());
+        return std::min(container(p), boxSignedDistance(q, blockLo, blockHi));
+    };
+
+    // The column leaves a gap before the block. Like in makeDamBreakScene, it reaches into the
+    // walls on purpose.
+    scene.liquid = [](const Vec3& p) {
+        return boxSignedDistance(p, Vec3::Constant(-1), Vec3(0.35, 0.6, 2));
+    };
+    return scene;
+}
+
 Scene makeScene(SceneType type, int resolution) {
     switch (type) {
         case SceneType::DamBreak:
@@ -142,6 +172,8 @@ Scene makeScene(SceneType type, int resolution) {
             return makeAirBubbleScene(resolution);
         case SceneType::Hourglass:
             return makeHourglassScene(resolution);
+        case SceneType::ObliqueDam:
+            return makeObliqueDamScene(resolution);
     }
     return makeDamBreakScene(resolution);
 }

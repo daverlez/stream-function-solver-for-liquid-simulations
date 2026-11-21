@@ -31,7 +31,7 @@ struct Scene {
     [[nodiscard]] MacGrid makeGrid() const { return MacGrid(resolution, cellSize); }
 };
 
-enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass };
+enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass, ObliqueDam };
 
 /*
  * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive
@@ -68,6 +68,13 @@ enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass
 [[nodiscard]] Scene makeAirBubbleScene(int resolution = 32);
 
 [[nodiscard]] Scene makeHourglassScene(int resolution = 32);
+
+/*
+ * Makes a scene enclosed in a unit cube (y-up): a dam-break column of liquid collapses towards a
+ * solid block lying on the floor. The block is turned by angleDegrees about the vertical axis, so
+ * its walls cut diagonally through the grid cells (partially open faces).
+ */
+[[nodiscard]] Scene makeObliqueDamScene(int resolution = 32, Real angleDegrees = 50);
 
 /*
  * Makes the scene of the given type
