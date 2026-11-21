@@ -53,7 +53,6 @@ struct FluidState {
     [[nodiscard]] bool isLiquidCell(const Vec3i& cell) const;
     [[nodiscard]] std::vector<bool> solidMask() const;
     [[nodiscard]] std::vector<bool> liquidMask(const std::vector<bool>& solidMask) const;
-
 };
 
 }

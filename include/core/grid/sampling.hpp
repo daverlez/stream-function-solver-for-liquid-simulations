@@ -30,6 +30,10 @@ using VectorField = std::function<Vec3(const Vec3&)>;
  */
 [[nodiscard]] VecX sampleAtEdges(const MacGrid& grid, const VectorField& field);
 
+/*
+ * Evaluates a vector field at every faces, in order to fill the openFaceFractions vector in
+ * FluidState
+ */
 
-
+[[nodiscard]] VecX computeOpenFaceFractions(const MacGrid& grid, const VecX& solidPhi);
 }
