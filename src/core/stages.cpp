@@ -1,6 +1,7 @@
 #include "core/stages.hpp"
 #include <core/transport/semi_lagrangian.hpp>
 #include <core/projection/pressure_projector.hpp>
+#include <core/projection/stream_function_projector.hpp>
 #include <core/surface/semi_lagr_surf.hpp>
 namespace sfs {
 
@@ -29,7 +30,7 @@ std::unique_ptr<Projector> makeProjector(ProjectorType type) {
         case ProjectorType::Pressure:
             return std::make_unique<PressureProjector>();
         case ProjectorType::StreamFunction:
-            return nullptr; // TODO
+            return std::make_unique<StreamFunctionProjector>();
     }
     return nullptr;
 }

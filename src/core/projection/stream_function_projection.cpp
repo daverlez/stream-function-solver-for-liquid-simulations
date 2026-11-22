@@ -1,9 +1,11 @@
+#include <algorithm>
 #include <chrono>
 #include <iostream>
 
 #include <Eigen/IterativeLinearSolvers>
 
 #include "core/fluid_state.hpp"
+#include "core/grid/extrapolation.hpp"
 #include "core/operators/operators.hpp"
 #include "core/projection/stream_function_projector.hpp"
 
@@ -12,9 +14,25 @@ namespace sfs {
 namespace {
 
 constexpr Real minOpenFaceFraction = 0.01;
+constexpr Real minSurfaceFraction = 0.01;
+constexpr Real minLiquidFraction = 0.01;
 
 Real secondsSince(std::chrono::steady_clock::time_point start) {
     return std::chrono::duration<Real>(std::chrono::steady_clock::now() - start).count();
+}
+
+Real faceLiquidFraction(Real a, Real b) {
+    if (a < 0 && b < 0) return 1;
+    if (a >= 0 && b >= 0) return 0;
+    return std::max(a < 0 ? a / (a - b) : b / (b - a), minSurfaceFraction);
+}
+
+Real cellLiquidFraction(Real phi, Real h) {
+    return std::clamp(0.5 - phi / h, 0.0, 1.0);
+}
+
+Real atLeastMinimum(Real fraction) {
+    return fraction < minLiquidFraction ? 0 : fraction;
 }
 
 VecX regularizerWeights(const MacGrid& grid, const SparseMatrix& Z) {
@@ -95,6 +113,40 @@ SparseMatrix streamFunctionBasis(const MacGrid& grid, const std::vector<bool>& c
     return Z;
 }
 
+Densities liquidDensities(const FluidState& state) {
+    const MacGrid& grid = state.grid;
+    const Vec3i& res = grid.resolution();
+    const Real h = grid.cellSize();
+    Densities densities{VecX::Zero(grid.faceCount()), VecX::Zero(grid.nodeCount())};
+
+    for (int axis = 0; axis < 3; ++axis) {
+        const Vec3i faceRes = grid.faceResolution(axis);
+        for (int k = 0; k < faceRes[2]; ++k)
+            for (int j = 0; j < faceRes[1]; ++j)
+                for (int i = 0; i < faceRes[0]; ++i) {
+                    const Vec3i high(i, j, k);
+                    const Vec3i low = high - Vec3i::Unit(axis);
+                    if (low[axis] < 0 || high[axis] == res[axis]) continue;
+                    densities.faces[grid.faceIndex(axis, high)] =
+                        faceLiquidFraction(state.liquidPhi[grid.cellIndex(low)],
+                                           state.liquidPhi[grid.cellIndex(high)]);
+                }
+    }
+
+    for (int k = 1; k < res[2]; ++k)
+        for (int j = 1; j < res[1]; ++j)
+            for (int i = 1; i < res[0]; ++i) {
+                Real fraction = 0;
+                for (int corner = 0; corner < 8; ++corner) {
+                    const Vec3i cell(i - (corner & 1), j - ((corner >> 1) & 1), k - (corner >> 2));
+                    fraction += cellLiquidFraction(state.liquidPhi[grid.cellIndex(cell)], h) / 8;
+                }
+                densities.nodes[grid.nodeIndex(i, j, k)] = atLeastMinimum(fraction);
+            }
+
+    return densities;
+}
+
 ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/) {
     const MacGrid& grid = state.grid;
     const auto assemblyStart = std::chrono::steady_clock::now();
@@ -106,18 +158,36 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     const SparseMatrix curlZ = curl(grid) * Z;
     const SparseMatrix divergenceZ = SparseMatrix(-nodeGradient(grid).transpose()) * Z;
 
+    const Densities rho = liquidDensities(state);
     VecX faceWeights = VecX::Zero(grid.faceCount());
     for (Index face = 0; face < grid.faceCount(); face++)
-        if (!closedFaces[face]) faceWeights[face] = 1 / state.openFaceFractions[face];
-    const VecX nodeWeights = regularizerWeights(grid, Z);
+        if (!closedFaces[face]) faceWeights[face] = rho.faces[face] / state.openFaceFractions[face];
+    const VecX nodeWeights = rho.nodes.cwiseProduct(regularizerWeights(grid, Z));
 
-    const SparseMatrix K =
-        SparseMatrix(curlZ.transpose()) * (faceWeights.asDiagonal() * curlZ) +
-        SparseMatrix(divergenceZ.transpose()) * (nodeWeights.asDiagonal() * divergenceZ);
-    const VecX rhs = curlZ.transpose() * state.u;
+    SparseMatrix weightedCurl = faceWeights.asDiagonal() * curlZ;
+    SparseMatrix weightedDivergence = nodeWeights.asDiagonal() * divergenceZ;
+    weightedCurl.prune(0.0);
+    weightedDivergence.prune(0.0);
+    SparseMatrix K = SparseMatrix(curlZ.transpose()) * weightedCurl +
+                     SparseMatrix(divergenceZ.transpose()) * weightedDivergence;
+    VecX rhs = curlZ.transpose() * rho.faces.cwiseProduct(state.u);
+
+    if (m_psi.size() != grid.edgeCount()) m_psi = VecX::Zero(grid.edgeCount());
+    const VecX previous = Z.transpose() * m_psi;
+
+    const VecX diagonal = K.diagonal();
+    std::vector<Eigen::Triplet<Real>> keepPrevious;
+    for (Index unknown = 0; unknown < K.rows(); ++unknown) {
+        if (diagonal[unknown] > 0) continue;
+        keepPrevious.emplace_back(unknown, unknown, 1.0);
+        rhs[unknown] = previous[unknown];
+    }
+    SparseMatrix identityInAir(K.rows(), K.cols());
+    identityInAir.setFromTriplets(keepPrevious.begin(), keepPrevious.end());
+    K += identityInAir;
 
     ProjectionStats stats;
-    stats.unknowns = K.rows();
+    stats.unknowns = K.rows() - static_cast<Index>(keepPrevious.size());
     stats.assemblySeconds = secondsSince(assemblyStart);
 
     const auto solveStart = std::chrono::steady_clock::now();
@@ -125,7 +195,7 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
                                Eigen::DiagonalPreconditioner<Real>> solver;
     solver.setTolerance(m_solverTolerance);
     solver.compute(K);
-    const VecX x = solver.solve(rhs);
+    const VecX x = solver.solveWithGuess(rhs, previous);
 
     stats.iterations = solver.iterations();
     stats.solveSeconds = secondsSince(solveStart);
@@ -137,9 +207,13 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     const Real rhsNorm = rhs.norm();
     stats.residual = rhsNorm > 0 ? (K * x - rhs).norm() / rhsNorm : Real{0};
 
+    m_psi = Z * x;
     const VecX flux = curlZ * x;
     for (Index face = 0; face < grid.faceCount(); ++face)
         state.u[face] = closedFaces[face] ? 0 : flux[face] / state.openFaceFractions[face];
+
+    const std::vector<bool> isSolid = state.solidMask();
+    extrapolateVelocity(grid, state.liquidMask(isSolid), isSolid, state.u, m_extrapolationLayers);
 
     return stats;
 }
