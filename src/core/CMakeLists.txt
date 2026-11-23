@@ -9,6 +9,7 @@ add_library(sfs_core STATIC
     io/ply.cpp
     io/recording.cpp
     operators/operators.cpp
+    projection/mic_preconditioner.cpp
     projection/pressure_projector.cpp
     projection/stream_function_projection.cpp
     scenes/scene.cpp
