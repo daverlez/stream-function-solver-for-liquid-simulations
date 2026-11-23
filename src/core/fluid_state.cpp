@@ -8,6 +8,7 @@ void FluidState::allocate(const MacGrid& newGrid) {
     liquidPhi = VecX::Zero(grid.cellCount());
     solidPhi = VecX::Zero(grid.nodeCount());
     openFaceFractions = VecX::Ones(grid.faceCount());
+    psi.resize(0);
     particles.clear();
 }
 

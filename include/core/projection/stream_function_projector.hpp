@@ -80,7 +80,8 @@ public:
      * Unknowns in the air have a zero row: they are left out of the solve, and their psi is then
      * reset to 0, since it does not affect any velocity that is kept.
      *
-     * On open faces, u = (C psi) / A. Faces not touching any liquid cell then get velocities
+     * psi is kept in state.psi, so that it is recorded with the other fields. On open faces,
+     * u = (C psi) / A. Faces not touching any liquid cell then get velocities
      * extrapolated from the liquid, as in the pressure projector (Section 5.3 from the paper).
      */
     ProjectionStats project(FluidState& state, Real dt) override;
@@ -97,7 +98,6 @@ private:
     SparseMatrix m_curlZ;
     SparseMatrix m_divergenceZ;
     VecX m_regularizerWeights;
-    VecX m_psi;
 };
 
 }

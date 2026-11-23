@@ -37,6 +37,7 @@ Real sphereSignedDistance(const Vec3& p, const Vec3& center, Real radius) {
 
 Scene makeDamBreakHoles(int resolution) {
     Scene scene = makeDamBreakScene(resolution);
+    scene.name = "Dam break with holes";
     auto container = scene.solid;
 
     scene.solid = [container](const Vec3& p) {

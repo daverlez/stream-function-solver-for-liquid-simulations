@@ -179,8 +179,8 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
                      SparseMatrix(m_divergenceZ.transpose()) * weightedDivergence;
     VecX rhs = m_curlZ.transpose() * rho.faces.cwiseProduct(state.u);
 
-    if (m_psi.size() != grid.edgeCount()) m_psi = VecX::Zero(grid.edgeCount());
-    VecX x = m_Z.transpose() * m_psi;
+    if (state.psi.size() != grid.edgeCount()) state.psi = VecX::Zero(grid.edgeCount());
+    VecX x = m_Z.transpose() * state.psi;
 
     const VecX diagonal = K.diagonal();
     std::vector<Eigen::Triplet<Real>> keepPrevious;
@@ -216,7 +216,7 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
 
     for (Index unknown = 0; unknown < K.rows(); ++unknown)
         if (diagonal[unknown] <= 0) x[unknown] = 0;
-    m_psi = m_Z * x;
+    state.psi = m_Z * x;
     const VecX flux = m_curlZ * x;
     for (Index face = 0; face < grid.faceCount(); ++face)
         state.u[face] = closedFaces[face] ? 0 : flux[face] / state.openFaceFractions[face];
