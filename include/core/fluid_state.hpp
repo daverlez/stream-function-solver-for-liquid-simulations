@@ -15,6 +15,9 @@ namespace sfs {
  *  - solidPhi              one value per node: signed distance to the solids, negative inside them
  *  - openFaceFractions     one value per face: the fraction of the face area not covered by solids
  *                          (1 = fully open, 0 = wall
+ *  - psi                   one value per edge: the stream function of the last projection, each
+ *                          edge storing its component along the edge; empty when the projector
+ *                          does not compute one
  *  - particles             FLIP particles; empty when transport does not use them.
  */
 struct FluidState {
@@ -23,6 +26,7 @@ struct FluidState {
     VecX liquidPhi;
     VecX solidPhi;
     VecX openFaceFractions;
+    VecX psi;
     Particles particles;
 
     void allocate(const MacGrid& newGrid);

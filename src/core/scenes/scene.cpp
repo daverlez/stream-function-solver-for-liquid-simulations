@@ -55,6 +55,7 @@ Real cylinderSignedDistance(const Vec3& p, const Vec3& a, const Vec3& b, Real r)
 
 Scene makeDamBreakHoles(int resolution) {
     Scene scene = makeDamBreakScene(resolution);
+    scene.name = "Dam break with holes";
     auto container = scene.solid;
 
     scene.solid = [container](const Vec3& p) {
