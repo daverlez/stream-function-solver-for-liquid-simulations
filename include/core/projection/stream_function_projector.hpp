@@ -14,7 +14,7 @@ struct FluidState;
  * Returns one flag per face: true if no velocity may cross it. A face is closed if:
  *  - it lies on the boundary of the grid
  *  - one of its two cells is solid (FluidState::isSolidCell)
- *  - less than 1% of its area is open (Section 5.1 from the paper)
+ *  - if less than 1% of its area is open (Section 5.1 from the paper)
  */
 std::vector<bool> closedFaceMask(const FluidState& state);
 
@@ -52,6 +52,9 @@ Densities liquidDensities(const FluidState& state);
 
 class StreamFunctionProjector : public Projector {
 public:
+    explicit StreamFunctionProjector(Real solverTolerance = 1e-6)
+        : m_solverTolerance(solverTolerance) {}
+
     /*
      * Projection with a stream function: solves for psi on the edges and sets u = curl psi, which
      * is divergence free in every liquid cell, regardless of the accuracy of the solve.
@@ -67,17 +70,33 @@ public:
      *  - W             1 on nodes whose edges are all unknowns, 0 next to solids, where the
      *                  regularizer is dropped (as in the paper)
      *
-     * On open faces, u = (C psi) / A. Unknowns in the air have a zero row: they keep psi from the
-     * previous step, and the solve starts from the previous psi (equation 16 from the paper).
-     * Faces not touching any liquid cell then get velocities extrapolated from the liquid, as in
-     * the pressure projector (Section 5.3 from the paper).
+     * Z, C Z, D Z and W only depend on the solids: as in Algorithm 1 from the paper, they are
+     * computed on the first call and again only when the closed faces change.
+     *
+     * Eigen's conjugate gradient with a MIC(0) preconditioner solves for the change of psi from
+     * the previous step (equation 19 from the paper), so its stopping test ||r|| < tol ||b||
+     * becomes the one of the paper, ||r|| / ||r0|| < solverTolerance. The paper uses 1e-4; here it
+     * makes the dam break unstable (with semi-Lagrangian advection), so the default is 1e-6.
+     * Unknowns in the air have a zero row: they are left out of the solve, and their psi is then
+     * reset to 0, since it does not affect any velocity that is kept.
+     *
+     * On open faces, u = (C psi) / A. Faces not touching any liquid cell then get velocities
+     * extrapolated from the liquid, as in the pressure projector (Section 5.3 from the paper).
      */
     ProjectionStats project(FluidState& state, Real dt) override;
 
 private:
-    static constexpr Real m_solverTolerance = 1e-6;
+    void m_updateBasis(const MacGrid& grid, const std::vector<bool>& closedFaces);
+
+    static constexpr Index m_maxIterations = 1000;
     static constexpr int m_extrapolationLayers = 4;
 
+    Real m_solverTolerance;
+    std::vector<bool> m_closedFaces;
+    SparseMatrix m_Z;
+    SparseMatrix m_curlZ;
+    SparseMatrix m_divergenceZ;
+    VecX m_regularizerWeights;
     VecX m_psi;
 };
 

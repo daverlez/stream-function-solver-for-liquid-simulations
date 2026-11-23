@@ -7,6 +7,7 @@
 #include "core/fluid_state.hpp"
 #include "core/grid/extrapolation.hpp"
 #include "core/operators/operators.hpp"
+#include "core/projection/mic_preconditioner.hpp"
 #include "core/projection/stream_function_projector.hpp"
 
 namespace sfs {
@@ -147,40 +148,46 @@ Densities liquidDensities(const FluidState& state) {
     return densities;
 }
 
+void StreamFunctionProjector::m_updateBasis(const MacGrid& grid,
+                                           const std::vector<bool>& closedFaces) {
+    m_closedFaces = closedFaces;
+    m_Z = streamFunctionBasis(grid, closedFaces);
+    m_curlZ = curl(grid) * m_Z;
+    m_divergenceZ = SparseMatrix(-nodeGradient(grid).transpose()) * m_Z;
+    m_regularizerWeights = regularizerWeights(grid, m_Z);
+}
+
 ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/) {
     const MacGrid& grid = state.grid;
     const auto assemblyStart = std::chrono::steady_clock::now();
 
     const std::vector<bool> closedFaces = closedFaceMask(state);
-    const SparseMatrix Z = streamFunctionBasis(grid, closedFaces);
-    if (Z.cols() == 0) return {};
-
-    const SparseMatrix curlZ = curl(grid) * Z;
-    const SparseMatrix divergenceZ = SparseMatrix(-nodeGradient(grid).transpose()) * Z;
+    if (closedFaces != m_closedFaces) m_updateBasis(grid, closedFaces);
+    if (m_Z.cols() == 0) return {};
 
     const Densities rho = liquidDensities(state);
     VecX faceWeights = VecX::Zero(grid.faceCount());
     for (Index face = 0; face < grid.faceCount(); face++)
         if (!closedFaces[face]) faceWeights[face] = rho.faces[face] / state.openFaceFractions[face];
-    const VecX nodeWeights = rho.nodes.cwiseProduct(regularizerWeights(grid, Z));
+    const VecX nodeWeights = rho.nodes.cwiseProduct(m_regularizerWeights);
 
-    SparseMatrix weightedCurl = faceWeights.asDiagonal() * curlZ;
-    SparseMatrix weightedDivergence = nodeWeights.asDiagonal() * divergenceZ;
+    SparseMatrix weightedCurl = faceWeights.asDiagonal() * m_curlZ;
+    SparseMatrix weightedDivergence = nodeWeights.asDiagonal() * m_divergenceZ;
     weightedCurl.prune(0.0);
     weightedDivergence.prune(0.0);
-    SparseMatrix K = SparseMatrix(curlZ.transpose()) * weightedCurl +
-                     SparseMatrix(divergenceZ.transpose()) * weightedDivergence;
-    VecX rhs = curlZ.transpose() * rho.faces.cwiseProduct(state.u);
+    SparseMatrix K = SparseMatrix(m_curlZ.transpose()) * weightedCurl +
+                     SparseMatrix(m_divergenceZ.transpose()) * weightedDivergence;
+    VecX rhs = m_curlZ.transpose() * rho.faces.cwiseProduct(state.u);
 
     if (m_psi.size() != grid.edgeCount()) m_psi = VecX::Zero(grid.edgeCount());
-    const VecX previous = Z.transpose() * m_psi;
+    VecX x = m_Z.transpose() * m_psi;
 
     const VecX diagonal = K.diagonal();
     std::vector<Eigen::Triplet<Real>> keepPrevious;
     for (Index unknown = 0; unknown < K.rows(); ++unknown) {
         if (diagonal[unknown] > 0) continue;
         keepPrevious.emplace_back(unknown, unknown, 1.0);
-        rhs[unknown] = previous[unknown];
+        rhs[unknown] = x[unknown];
     }
     SparseMatrix identityInAir(K.rows(), K.cols());
     identityInAir.setFromTriplets(keepPrevious.begin(), keepPrevious.end());
@@ -191,12 +198,12 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     stats.assemblySeconds = secondsSince(assemblyStart);
 
     const auto solveStart = std::chrono::steady_clock::now();
-    Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper,
-                               Eigen::DiagonalPreconditioner<Real>> solver;
+    const VecX residual = rhs - K * x;
+    Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper, MicPreconditioner> solver;
     solver.setTolerance(m_solverTolerance);
+    solver.setMaxIterations(m_maxIterations);
     solver.compute(K);
-    const VecX x = solver.solveWithGuess(rhs, previous);
-
+    x += solver.solve(residual);
     stats.iterations = solver.iterations();
     stats.solveSeconds = secondsSince(solveStart);
 
@@ -207,8 +214,10 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     const Real rhsNorm = rhs.norm();
     stats.residual = rhsNorm > 0 ? (K * x - rhs).norm() / rhsNorm : Real{0};
 
-    m_psi = Z * x;
-    const VecX flux = curlZ * x;
+    for (Index unknown = 0; unknown < K.rows(); ++unknown)
+        if (diagonal[unknown] <= 0) x[unknown] = 0;
+    m_psi = m_Z * x;
+    const VecX flux = m_curlZ * x;
     for (Index face = 0; face < grid.faceCount(); ++face)
         state.u[face] = closedFaces[face] ? 0 : flux[face] / state.openFaceFractions[face];
 
