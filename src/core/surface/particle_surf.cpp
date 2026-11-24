@@ -42,5 +42,8 @@ void ParticleSurface::update(FluidState& state, Real dt) {
     const std::vector<bool> isSolid = state.solidMask();
     extrapolateIntoSolids(grid, isSolid, state.liquidPhi, m_solidExtrapolationPasses);
     redistance(grid, state.liquidPhi);
+    for (int i = 0; i < state.liquidPhi.size(); ++i) {
+        state.liquidPhi[i] += m_r_scale * 0.5 * h;
+    }
 }
 }

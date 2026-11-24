@@ -123,6 +123,7 @@ void Flip::beforeProjection(FluidState& state, Real dt) {
     const MacGrid& grid = state.grid;
     const Real h = grid.cellSize();
     const Vec3 origin = grid.origin();
+    std::vector<bool> valid (grid.faceCount(), false);
     // setting up numerator and denominator for weighted average for component-wise velocity
     for (int axis = 0; axis < 3; axis++) {
         const Vec3i faceRes = grid.faceResolution(axis);
@@ -153,13 +154,16 @@ void Flip::beforeProjection(FluidState& state, Real dt) {
         // executing numerator and denominator math for weighted average
         const Index offset = grid.faceOffset(axis);
         for (Index idx = 0; idx < numer.size(); idx++) {
-            state.u(offset + idx) = denom[idx] > m_eps ? numer[idx] / denom[idx] : 0.;
+            valid[offset + idx] = denom[idx] > m_eps;
+            state.u(offset + idx) = valid[offset + idx] ? numer[idx] / denom[idx] : 0.;
         }
     }
     // extrapolation at very end 
     const auto solid = state.solidMask();
     const auto liquid = state.liquidMask(solid);
-    extrapolateVelocity(grid, liquid, solid, state.u, 3);
+    // TODO DELETE?  
+    extrapolateVelocityFaces(grid, valid, solid, state.u, 3);
+    // extrapolateVelocity(grid, liquid, solid, state.u, 3);
     m_uOld = state.u;
 }
 }
