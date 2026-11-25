@@ -3,6 +3,7 @@ add_library(sfs_core STATIC
     fluid_state.cpp
     simulation.cpp
     stages.cpp
+    visualization.cpp
     grid/extrapolation.cpp
     grid/sampling.cpp
     io/mesh_export.cpp

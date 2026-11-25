@@ -43,6 +43,13 @@ struct FluidState {
     [[nodiscard]] Vec3 velocityAt(const Vec3& position) const;
 
     /*
+     * Returns the stream function at an arbitrary world position, by trilinear interpolation of
+     * the edge values stored in `psi`: each component from the edges along its axis. Zero when
+     * psi is empty.
+     */
+    [[nodiscard]] Vec3 streamFunctionAt(const Vec3& position) const;
+
+    /*
      * The single definition of solid and liquid cells, used by the solver, the diagnostics and the
      * viewer alike.
      *

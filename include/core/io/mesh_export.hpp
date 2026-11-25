@@ -14,6 +14,8 @@ namespace sfs {
  *  meshes.json                 frame count, frame rate, cell size, domain bounds and file names
  *  solid.ply                   the solids, written once since they do not move
  *  liquid/frame_00000.ply      the liquid surface of each frame
+ *  particles/frame_00000.ply   the FLIP particles of each frame, coloured by the stream function
+ *                              (see streamFunctionColors); only for recordings with particles
  *
  * meshes.json is written last, so a directory without it holds an interrupted export. onFrame, if
  * given, is called after each frame with the number of frames written so far and the total.
