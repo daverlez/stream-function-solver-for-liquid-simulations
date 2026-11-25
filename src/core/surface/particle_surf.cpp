@@ -36,6 +36,24 @@ void ParticleSurface::update(FluidState& state, Real /*dt*/) {
                 }
     }
 
+    const VecX coveredPhi = newPhi;
+    for (const Vec3& position : particles.positions) {
+        Vec3i cell = ((position - origin) / h).array().floor().cast<int>();
+        cell = cell.cwiseMax(Vec3i::Zero()).cwiseMin(res - Vec3i::Ones());
+        const Index index = grid.cellIndex(cell);
+        if (coveredPhi[index] < 0) continue;
+
+        bool touchesLiquid = false;
+        for (int axis = 0; axis < 3; ++axis)
+            for (const int step : {-1, 1}) {
+                Vec3i neighbour = cell;
+                neighbour[axis] += step;
+                if (neighbour[axis] < 0 || neighbour[axis] >= res[axis]) continue;
+                touchesLiquid = touchesLiquid || coveredPhi[grid.cellIndex(neighbour)] < 0;
+            }
+        if (!touchesLiquid) newPhi[index] = std::min(newPhi[index], -m_loneParticleDepth * h);
+    }
+
     // same ending as semi lagrangian method
     state.liquidPhi = std::move(newPhi);
 
