@@ -18,6 +18,8 @@ public:
 
     static constexpr Real m_eps{1e-12};
 
+    static constexpr Real m_separation{0.3};
+
 private:
 
     VecX m_uOld;

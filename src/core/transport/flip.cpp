@@ -31,6 +31,62 @@ Real solidPhiAt(const FluidState& state, const Vec3& position) {
     return phi;
 }
 
+void pushOutOfSolids(const FluidState& state, Vec3& position) {
+    const Real h = state.grid.cellSize();
+    const Real phi = solidPhiAt(state, position);
+    if (phi >= 0) return;
+
+    const Real d = 0.5 * h;
+    Vec3 gradient;
+    for (int axis = 0; axis < 3; ++axis) {
+        Vec3 dx = Vec3::Zero();
+        dx[axis] = d;
+        gradient[axis] =
+            (solidPhiAt(state, position + dx) - solidPhiAt(state, position - dx)) / (2 * d);
+    }
+    const Real length = gradient.norm();
+    if (length > Flip::m_eps) position += (-phi + 0.1 * h) * gradient / length;
+}
+
+void separateParticles(const MacGrid& grid, std::vector<Vec3>& positions, Real minDistance) {
+    const Vec3i& res = grid.resolution();
+    const Real h = grid.cellSize();
+    const auto cellOf = [&](const Vec3& position) {
+        const Vec3i cell = ((position - grid.origin()) / h).array().floor().cast<int>();
+        return Vec3i(cell.cwiseMax(Vec3i::Zero()).cwiseMin(res - Vec3i::Ones()));
+    };
+    const Index count = static_cast<Index>(positions.size());
+
+    std::vector<Index> start(grid.cellCount() + 1, 0);
+    for (const Vec3& position : positions) ++start[grid.cellIndex(cellOf(position)) + 1];
+    for (Index cell = 0; cell < grid.cellCount(); ++cell) start[cell + 1] += start[cell];
+    std::vector<Index> next(start.begin(), start.end() - 1);
+    std::vector<Index> sorted(count);
+    for (Index n = 0; n < count; ++n) sorted[next[grid.cellIndex(cellOf(positions[n]))]++] = n;
+
+    for (Index n = 0; n < count; ++n) {
+        const Vec3i cell = cellOf(positions[n]);
+        for (int dk = -1; dk <= 1; ++dk)
+            for (int dj = -1; dj <= 1; ++dj)
+                for (int di = -1; di <= 1; ++di) {
+                    const Vec3i neighbour = cell + Vec3i(di, dj, dk);
+                    if ((neighbour.array() < 0).any() || (neighbour.array() >= res.array()).any())
+                        continue;
+                    const Index c = grid.cellIndex(neighbour);
+                    for (Index s = start[c]; s < start[c + 1]; ++s) {
+                        const Index m = sorted[s];
+                        if (m <= n) continue;
+                        const Vec3 offset = positions[n] - positions[m];
+                        const Real distance = offset.norm();
+                        if (distance >= minDistance || distance < Flip::m_eps) continue;
+                        const Vec3 push = 0.5 * (minDistance - distance) / distance * offset;
+                        positions[n] += push;
+                        positions[m] -= push;
+                    }
+                }
+    }
+}
+
 }
 
 void Flip::initialize(FluidState& state) {
@@ -93,26 +149,12 @@ void Flip::afterProjection(FluidState& state, Real dt) {
         Vec3 position = particles.positions[n];
         Vec3 mid = position + 0.5 * dt * state.velocityAt(position);
         position += dt * state.velocityAt(mid);
-        // check if you have hit a solid and act accordingly
-        Real phi = solidPhiAt(state, position);
-        if (phi < 0) {
-            // if yes, take the gradient for pulling the particle back into the container
-            const Real d = 0.5 * h;
-            Vec3 grad;
-            for (int a = 0; a < 3; a++) {
-                Vec3 dx = Vec3::Zero();
-                dx[a] = d;
-                grad[a] = (solidPhiAt(state, position + dx) - solidPhiAt(state, position - dx)) / (2 * d);
-            }
-            Real len = grad.norm();
-            if (len > m_eps) {
-                Vec3 normal = grad / len;
-                position += (-phi + 0.1 * h) * normal;
-            }
-        }
+        pushOutOfSolids(state, position);
         particles.positions[n] = position;
-        // TODO clamping needed here? 
     }
+
+    separateParticles(grid, particles.positions, m_separation * h);
+    for (Vec3& position : particles.positions) pushOutOfSolids(state, position);
 
 }
 
