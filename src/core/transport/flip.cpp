@@ -116,7 +116,7 @@ void Flip::afterProjection(FluidState& state, Real dt) {
 
 }
 
-void Flip::beforeProjection(FluidState& state, Real dt) {
+void Flip::beforeProjection(FluidState& state, Real /*dt*/) {
     // setup 
     Particles& particles = state.particles;
     int part_size = particles.size();

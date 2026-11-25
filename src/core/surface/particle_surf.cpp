@@ -7,7 +7,7 @@
 #include <vector>
 
 namespace sfs {
-void ParticleSurface::update(FluidState& state, Real dt) {
+void ParticleSurface::update(FluidState& state, Real /*dt*/) {
     // initializing liquidPhi as reset  
     const MacGrid& grid = state.grid;
     const Real h = grid.cellSize();
@@ -21,7 +21,7 @@ void ParticleSurface::update(FluidState& state, Real dt) {
     const int range = static_cast<int>(std::ceil(r/h) + 1);
 
     Particles& particles = state.particles;
-    for (int n = 0; n < particles.size(); n++) {
+    for (std::size_t n = 0; n < particles.size(); n++) {
         // find reference cell to particle position
         Vec3 posn = particles.positions[n];
         Vec3i cell = ((posn - origin)/h).array().floor().cast<int>();
@@ -42,8 +42,5 @@ void ParticleSurface::update(FluidState& state, Real dt) {
     const std::vector<bool> isSolid = state.solidMask();
     extrapolateIntoSolids(grid, isSolid, state.liquidPhi, m_solidExtrapolationPasses);
     redistance(grid, state.liquidPhi);
-    for (int i = 0; i < state.liquidPhi.size(); ++i) {
-        state.liquidPhi[i] += m_r_scale * 0.5 * h;
-    }
 }
 }
