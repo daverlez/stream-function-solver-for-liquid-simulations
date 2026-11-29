@@ -1,10 +1,11 @@
+#include <vector>
+
 #include <core/fluid_state.hpp>
-#include "core/grid/interpolation.hpp"
 #include <core/surface/level_set.hpp>
 #include <core/surface/semi_lagr_surf.hpp>
 #include <tbb/parallel_for.h>
 
-#include <vector>
+#include "core/grid/interpolation.hpp"
 
 namespace sfs {
 void SemiLagrSurface::update(FluidState& state, Real dt) {

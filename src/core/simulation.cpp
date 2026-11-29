@@ -1,8 +1,9 @@
-#include <utility>
+#include "core/simulation.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
-#include "core/simulation.hpp"
 #include "core/grid/sampling.hpp"
 
 namespace sfs {
@@ -46,6 +47,7 @@ void Simulation::reset() {
     m_state.allocate(m_scene.makeGrid());
     m_state.liquidPhi = sampleAtCells(m_state.grid, m_scene.liquid);
     m_state.solidPhi = sampleAtNodes(m_state.grid, m_scene.solid);
+    m_state.openFaceFractions = computeOpenFaceFractions(m_state.grid, m_state.solidPhi);
 
     m_transport = makeTransport(m_settings.transport);
     m_surface = makeSurface(m_settings.transport);
@@ -76,9 +78,8 @@ Real Simulation::computeTimeSetp() const {
 
 void Simulation::applyBodyForces(Real dt) {
     for (int axis = 0; axis < 3; ++axis)
-        m_state.u.segment(
-            m_state.grid.faceOffset(axis), m_state.grid.faceCount(axis)).array() +=
-                dt * m_settings.gravity[axis];
+        m_state.u.segment(m_state.grid.faceOffset(axis), m_state.grid.faceCount(axis)).array() +=
+            dt * m_settings.gravity[axis];
 }
 
 }

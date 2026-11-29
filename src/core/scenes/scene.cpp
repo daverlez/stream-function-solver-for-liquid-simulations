@@ -1,6 +1,10 @@
-#include <algorithm>
-
 #include "core/scenes/scene.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+
+#include "core/common/types.hpp"
 
 namespace sfs {
 namespace {
@@ -24,7 +28,6 @@ Real poolSignedDistance(const Vec3& p, Real depth) {
 
 }
 
-
 Real boxSignedDistance(const Vec3& p, const Vec3& lo, const Vec3& hi) {
     // https://iquilezles.org/articles/distfunctions/
     const Vec3 d = (lo - p).cwiseMax(p - hi);
@@ -35,14 +38,30 @@ Real sphereSignedDistance(const Vec3& p, const Vec3& center, Real radius) {
     return (p - center).norm() - radius;
 }
 
+Real cylinderSignedDistance(const Vec3& p, const Vec3& a, const Vec3& b, Real r) {
+    // https://iquilezles.org/articles/distfunctions/
+    const Vec3 ba = b - a;
+    const Vec3 pa = p - a;
+    const Real baba = ba.dot(ba);
+    const Real paba = pa.dot(ba);
+    const Real x = (pa * baba - ba * paba).norm() - r * baba;
+    const Real y = std::abs(paba - baba * 0.5) - baba * 0.5;
+    const Real x2 = x * x;
+    const Real y2 = y * y * baba;
+    const Real d =
+        (std::max(x, y) < 0.0) ? -std::min(x2, y2) : ((x > 0.0 ? x2 : 0.0) + (y > 0.0 ? y2 : 0.0));
+    return ((d > 0) - (d < 0)) * std::sqrt(std::abs(d)) / baba;
+}
+
 Scene makeDamBreakHoles(int resolution) {
     Scene scene = makeDamBreakScene(resolution);
+    scene.name = "Dam break with holes";
     auto container = scene.solid;
 
     scene.solid = [container](const Vec3& p) {
         Real slab = boxSignedDistance(p, Vec3(0.4, -1, -1), Vec3(0.5, 2, 2));
         // if another gap is desired (rectangular and at the bottom of the dam)
-        // Real bottomGap = boxSignedDistance(p, Vec3(0.3, -1, -1), Vec3(0.6, 0.25, 2)); 
+        // Real bottomGap = boxSignedDistance(p, Vec3(0.3, -1, -1), Vec3(0.6, 0.25, 2));
         Real hole = std::hypot(p.y() - 0.1, p.z() - 0.5) - 0.1;
         Real wall = std::max({slab, -hole});
         return std::min(container(p), wall);
@@ -86,6 +105,62 @@ Scene makeAirBubbleScene(int resolution) {
     return scene;
 }
 
+Scene makeHourglassScene(int resolution) {
+    Scene scene = makeClosedUnitCube("hourglass", resolution);
+
+    const Vec3 upperCenter(0.5, 0.75, 0.5);  // from 0.55 to 0.95
+    const Vec3 lowerCenter(0.5, 0.25, 0.5);  // from 0.05 to 0.45
+    const Real chamberRadius = 0.2;
+
+    const Vec3 channelBottom(0.5, 0.4, 0.5);
+    const Vec3 channelTop(0.5, 0.56, 0.5);
+    const Real channelRadius = std::max(0.03, 2.5 * scene.cellSize);
+
+    scene.solid = [=](const Vec3& p) {
+        const Real cavity =
+            std::min({sphereSignedDistance(p, upperCenter, chamberRadius),
+                      sphereSignedDistance(p, lowerCenter, chamberRadius),
+                      cylinderSignedDistance(p, channelBottom, channelTop, channelRadius)});
+        return -cavity;  // solid everywhere except inside the cavity
+    };
+
+    scene.liquid = [=](const Vec3& p) {
+        const Real sphere = sphereSignedDistance(p, upperCenter, chamberRadius);
+        const Real belowCenter = p.y() - upperCenter.y();  // negative below the sphere's center
+        return std::max(sphere, belowCenter);
+    };
+    return scene;
+}
+
+Scene makeObliqueDamScene(int resolution, Real angleDegrees) {
+    Scene scene = makeClosedUnitCube("Oblique dam", resolution);
+
+    const Real angle = angleDegrees * std::numbers::pi / 180;
+    const Real cosA = std::cos(angle);
+    const Real sinA = std::sin(angle);
+
+    // Block on the floor, in its own frame: 0.1 thick (x), 0.4 long (z), 0.5 tall. It reaches
+    // below the floor so that it merges with the container wall.
+    const Vec3 blockCenter(0.65, 0, 0.5);
+    const Vec3 blockLo(-0.05, -1, -0.2);
+    const Vec3 blockHi(0.05, 0.5, 0.2);
+
+    auto container = scene.solid;
+    scene.solid = [=](const Vec3& p) {
+        const Vec3 d = p - blockCenter;
+        // Rotation about y, into the block's frame
+        const Vec3 q(cosA * d.x() - sinA * d.z(), d.y(), sinA * d.x() + cosA * d.z());
+        return std::min(container(p), boxSignedDistance(q, blockLo, blockHi));
+    };
+
+    // The column leaves a gap before the block. Like in makeDamBreakScene, it reaches into the
+    // walls on purpose.
+    scene.liquid = [](const Vec3& p) {
+        return boxSignedDistance(p, Vec3::Constant(-1), Vec3(0.35, 0.6, 2));
+    };
+    return scene;
+}
+
 Scene makeScene(SceneType type, int resolution) {
     switch (type) {
         case SceneType::DamBreak:
@@ -96,6 +171,10 @@ Scene makeScene(SceneType type, int resolution) {
             return makeSphereDropScene(resolution);
         case SceneType::AirBubble:
             return makeAirBubbleScene(resolution);
+        case SceneType::Hourglass:
+            return makeHourglassScene(resolution);
+        case SceneType::ObliqueDam:
+            return makeObliqueDamScene(resolution);
     }
     return makeDamBreakScene(resolution);
 }

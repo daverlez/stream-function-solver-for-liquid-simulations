@@ -148,6 +148,8 @@ Frame captureDynamicFields(const FluidState& state, Real time, Index step) {
     Frame frame = emptyFrame(state, time, step);
     frame.fields.push_back(scalarField("liquidPhi", FieldLocation::Cell, state.liquidPhi));
     frame.fields.push_back(scalarField("u", FieldLocation::Face, state.u));
+    if (state.psi.size() == state.grid.edgeCount())
+        frame.fields.push_back(scalarField("psi", FieldLocation::Edge, state.psi));
     frame.fields.push_back(particleField("particles.position", state.particles.positions));
     frame.fields.push_back(particleField("particles.velocity", state.particles.velocities));
     return frame;
@@ -172,6 +174,8 @@ void applyFrame(const Frame& frame, FluidState& state) {
             state.liquidPhi = toVecX(field);
         else if (field.name == "u")
             state.u = toVecX(field);
+        else if (field.name == "psi")
+            state.psi = toVecX(field);
         else if (field.name == "solidPhi")
             state.solidPhi = toVecX(field);
         else if (field.name == "openFaceFractions")
@@ -307,6 +311,7 @@ Real RecordingReader::load(Index frame, FluidState& state) const {
 
     applyFrame(m_static, state);
     const Frame dynamic = readFrame(framePath(m_directory, frame));
+    state.psi.resize(0);
     applyFrame(dynamic, state);
     return dynamic.time;
 }

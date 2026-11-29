@@ -1,7 +1,11 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <utility>
+#include <vector>
 
 #include "core/fluid_state.hpp"
+#include "core/surface/level_set.hpp"
 #include "core/surface/surface_mesh.hpp"
 
 namespace sfs {
@@ -65,6 +69,96 @@ Vec3i edgeStart(int edge) {
     return start;
 }
 
+constexpr int particleRefinement = 2;
+constexpr Real kernelRadiusInCells = 2;
+constexpr int solidExtrapolationPasses = 2;
+
+Real solidPhiAt(const FluidState& state, const Vec3& position) {
+    const MacGrid& grid = state.grid;
+    const Vec3i& res = grid.resolution();
+    const Vec3 g = ((position - grid.origin()) / grid.cellSize())
+                       .cwiseMax(Vec3::Zero())
+                       .cwiseMin(res.cast<Real>());
+    const Vec3i low = g.cast<int>().cwiseMin(res - Vec3i::Ones());
+    const Vec3 f = g - low.cast<Real>();
+    Real phi = 0;
+    for (int corner = 0; corner < 8; ++corner) {
+        const Vec3i offset = cornerOffset(corner);
+        Real weight = 1;
+        for (int axis = 0; axis < 3; ++axis) weight *= offset[axis] ? f[axis] : 1 - f[axis];
+        phi += weight * state.solidPhi[grid.nodeIndex(low + offset)];
+    }
+    return phi;
+}
+
+TriangleMesh meshAtCellCentres(const FluidState& state, const MacGrid& grid, VecX liquidPhi) {
+    const Vec3i& res = grid.resolution();
+    const Real h = grid.cellSize();
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) {
+                Real& phi = liquidPhi[grid.cellIndex(i, j, k)];
+                phi = std::max(phi, -solidPhiAt(state, grid.cellCenter(i, j, k)));
+            }
+
+    const MacGrid cellCentres(res - Vec3i::Ones(), h, grid.origin() + Vec3::Constant(h / 2));
+    return marchingCubes(cellCentres, liquidPhi);
+}
+
+VecX particleLevelSet(const std::vector<Vec3>& positions, const MacGrid& grid, Real kernelRadius) {
+    const Vec3i& res = grid.resolution();
+    const int reach = static_cast<int>(std::ceil(kernelRadius / grid.cellSize()));
+    std::vector<Eigen::Vector4f> sums(grid.cellCount(), Eigen::Vector4f::Zero());
+
+    for (const Vec3& position : positions) {
+        const Vec3i cell =
+            ((position - grid.origin()) / grid.cellSize()).array().floor().cast<int>();
+        const Vec3i low = (cell - Vec3i::Constant(reach)).cwiseMax(Vec3i::Zero());
+        const Vec3i high = (cell + Vec3i::Constant(reach)).cwiseMin(res - Vec3i::Ones());
+        const Eigen::Vector4f weighted(static_cast<float>(position.x()),
+                                       static_cast<float>(position.y()),
+                                       static_cast<float>(position.z()), 1.0F);
+        for (int k = low[2]; k <= high[2]; ++k)
+            for (int j = low[1]; j <= high[1]; ++j)
+                for (int i = low[0]; i <= high[0]; ++i) {
+                    const Real s = (grid.cellCenter(i, j, k) - position).squaredNorm() /
+                                   (kernelRadius * kernelRadius);
+                    if (s >= 1) continue;
+                    const auto weight = static_cast<float>((1 - s) * (1 - s) * (1 - s));
+                    sums[grid.cellIndex(i, j, k)] += weight * weighted;
+                }
+    }
+
+    const Real radius = kernelRadius / 4;
+    VecX phi = VecX::Constant(grid.cellCount(), kernelRadius);
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) {
+                const Eigen::Vector4f& sum = sums[grid.cellIndex(i, j, k)];
+                if (sum[3] <= 0) continue;
+                const Vec3 average = (sum.head<3>() / sum[3]).cast<Real>();
+                phi[grid.cellIndex(i, j, k)] = (grid.cellCenter(i, j, k) - average).norm() - radius;
+            }
+    return phi;
+}
+
+TriangleMesh particleSurfaceMesh(const FluidState& state) {
+    const Real h = state.grid.cellSize();
+    const MacGrid fine(state.grid.resolution() * particleRefinement, h / particleRefinement,
+                       state.grid.origin());
+    const Vec3i& res = fine.resolution();
+    VecX phi = particleLevelSet(state.particles.positions, fine, kernelRadiusInCells * h);
+
+    std::vector<bool> isSolid(fine.cellCount());
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i)
+                isSolid[fine.cellIndex(i, j, k)] = solidPhiAt(state, fine.cellCenter(i, j, k)) < 0;
+    extrapolateIntoSolids(fine, isSolid, phi, solidExtrapolationPasses);
+
+    return meshAtCellCentres(state, fine, std::move(phi));
+}
+
 }
 
 TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues) {
@@ -110,25 +204,9 @@ TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues) {
     return mesh;
 }
 
-TriangleMesh liquidSurfaceMesh(const FluidState& state) {
-    const MacGrid& grid = state.grid;
-    const Vec3i& res = grid.resolution();
-    const Real h = grid.cellSize();
-    const MacGrid cellCentres(res - Vec3i::Ones(), h, grid.origin() + Vec3::Constant(h / 2));
-    VecX phi(grid.cellCount());
-
-    for (int k = 0; k < res[2]; ++k)
-        for (int j = 0; j < res[1]; ++j)
-            for (int i = 0; i < res[0]; ++i) {
-                const Vec3i cell(i, j, k);
-                Real solidPhi = 0;
-                for (int corner = 0; corner < 8; ++corner)
-                    solidPhi += state.solidPhi[grid.nodeIndex(cell + cornerOffset(corner))];
-                const Index c = grid.cellIndex(cell);
-                phi[c] = std::max(state.liquidPhi[c], -solidPhi / 8);
-            }
-
-    return marchingCubes(cellCentres, phi);
+TriangleMesh liquidSurfaceMesh(const FluidState& state, bool smooth) {
+    if (smooth && state.particles.size() > 0) return particleSurfaceMesh(state);
+    return meshAtCellCentres(state, state.grid, state.liquidPhi);
 }
 
 TriangleMesh solidSurfaceMesh(const FluidState& state, Real inset) {

@@ -14,6 +14,7 @@ add_executable(sfs_tests
     core/test_sampling.cpp
     core/test_scene.cpp
     core/test_simulation.cpp
+    core/test_stream_function_projector.cpp
     core/test_surface_mesh.cpp
 )
 

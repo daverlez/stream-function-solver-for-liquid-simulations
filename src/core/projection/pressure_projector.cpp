@@ -10,6 +10,7 @@
 #include <Eigen/Sparse>
 #include <core/fluid_state.hpp>
 
+#include "core/common/types.hpp"
 #include "core/grid/extrapolation.hpp"
 #include "core/operators/operators.hpp"
 
@@ -33,13 +34,17 @@ ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
     const auto assemblyStart{std::chrono::steady_clock::now()};
 
     const std::vector<bool> isSolid{state.solidMask()};
-    const std::vector<bool> isLiquid{state.liquidMask(isSolid)};
+    const VecX liquidPhi{m_solvedLiquidPhi(state, isSolid)};
+    std::vector<bool> isLiquid(grid.cellCount());
+    for (Index cell{}; cell < grid.cellCount(); cell++)
+        isLiquid[cell] = !isSolid[cell] && liquidPhi(cell) < 0;
+    const VecX weights{m_computeWeights(state, isSolid)};
 
-    auto [A, dof] = m_buildLiquidMatrix(grid, isLiquid, isSolid, state.liquidPhi);
+    auto [A, dof] = m_buildLiquidMatrix(grid, isLiquid, weights, liquidPhi);
 
     if (A.rows() == 0) return {};
 
-    const VecX rhs = m_computeRHS(state, isSolid, dof, A.rows());
+    const VecX rhs = m_computeRHS(state, weights, dof, A.rows());
 
     ProjectionStats stats;
     stats.unknowns = A.rows();
@@ -47,7 +52,8 @@ ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
 
     const auto solveStart{std::chrono::steady_clock::now()};
     Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper,
-                             Eigen::DiagonalPreconditioner<Real>> solver;
+                             Eigen::DiagonalPreconditioner<Real>>
+        solver;
     solver.setTolerance(m_solverTolerance);
     solver.compute(A);
 
@@ -71,13 +77,56 @@ ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
     for (Index cell = 0; cell < grid.cellCount(); ++cell)
         if (dof[cell] >= 0) m_previousPressure[cell] = pressure[dof[cell]];
 
-    m_updateVelocity(state, pressure, dof, isSolid);
+    m_updateVelocity(state, pressure, dof, weights, liquidPhi);
     extrapolateVelocity(grid, isLiquid, isSolid, state.u, m_extrapolationLayers);
 
     return stats;
 }
 
-VecX PressureProjector::m_computeRHS(const FluidState& state, const std::vector<bool>& isSolid,
+VecX PressureProjector::m_solvedLiquidPhi(const FluidState& state,
+                                          const std::vector<bool>& isSolid) {
+    const auto& grid{state.grid};
+    const Vec3i res{grid.resolution()};
+    const Real h{grid.cellSize()};
+    VecX liquidPhi{state.liquidPhi};
+
+    for (const Vec3& position : state.particles.positions) {
+        Vec3i cell = ((position - grid.origin()) / h).array().floor().cast<int>();
+        cell = cell.cwiseMax(Vec3i::Zero()).cwiseMin(res - Vec3i::Ones());
+        const Index c{grid.cellIndex(cell)};
+        if (!isSolid[c] && liquidPhi(c) >= 0) liquidPhi(c) = -m_occupiedCellDepth * h;
+    }
+    return liquidPhi;
+}
+
+VecX PressureProjector::m_computeWeights(const FluidState& state,
+                                         const std::vector<bool>& isSolid) {
+    const auto& grid{state.grid};
+    const Vec3i res{grid.resolution()};
+    VecX weights = VecX::Zero(grid.faceCount());
+
+    for (int axis{}; axis < 3; axis++) {
+        const auto faceRes(grid.faceResolution(axis));
+        for (int k{}; k < faceRes(2); k++)
+            for (int j{}; j < faceRes(1); j++) {
+                for (int i{}; i < faceRes(0); i++) {
+                    Vec3i high{i, j, k};
+                    Vec3i low{high};
+                    low(axis) -= 1;
+
+                    if (low(axis) < 0 || high(axis) >= res(axis)) continue;
+
+                    if (isSolid[grid.cellIndex(low)] || isSolid[grid.cellIndex(high)]) continue;
+
+                    const Index f{grid.faceIndex(axis, high)};
+                    weights(f) = state.openFaceFractions(f);
+                }
+            }
+    }
+    return weights;
+}
+
+VecX PressureProjector::m_computeRHS(const FluidState& state, const VecX& weights,
                                      const std::vector<Index>& dof, Index numLiquidCells) {
     const auto& grid{state.grid};
     const Vec3i res{grid.resolution()};
@@ -85,13 +134,6 @@ VecX PressureProjector::m_computeRHS(const FluidState& state, const std::vector<
     const Real scale{1 / grid.cellSize()};
 
     VecX rhs = VecX::Zero(numLiquidCells);
-
-    // Outside the grid counts as a wall
-    auto solidAt = [&](const Vec3i& c) {
-        for (int a = 0; a < 3; a++)
-            if (c[a] < 0 || c[a] >= res[a]) return true;
-        return static_cast<bool>(isSolid[grid.cellIndex(c)]);
-    };
 
     for (int k{}; k < res(2); k++)
         for (int j{}; j < res(1); j++)
@@ -101,29 +143,21 @@ VecX PressureProjector::m_computeRHS(const FluidState& state, const std::vector<
                 if (r == -1) continue;
 
                 for (int axis{}; axis < 3; axis++) {
-                    Vec3i lo{base};
-                    lo(axis) -= 1;
-                    Vec3i hi{base};
-                    hi(axis) += 1;
-
                     const Index faceLow{grid.faceIndex(axis, base)};
-                    const Index faceHigh{grid.faceIndex(axis, hi)};
+                    const Index faceHigh{grid.faceIndex(axis, base + Vec3i::Unit(axis))};
 
-                    rhs[r] -= scale * (u(faceHigh) - u(faceLow));
-
-                    if (solidAt(lo)) rhs[r] -= scale * u(faceLow);
-                    if (solidAt(hi)) rhs[r] += scale * u(faceHigh);
+                    rhs[r] -=
+                        scale * (weights(faceHigh) * u(faceHigh) - weights(faceLow) * u(faceLow));
                 }
             }
     return rhs;
 }
 
 void PressureProjector::m_updateVelocity(FluidState& state, const VecX& pressure,
-                                         const std::vector<Index>& dof,
-                                         const std::vector<bool>& isSolid) {
+                                         const std::vector<Index>& dof, const VecX& weights,
+                                         const VecX& liquidPhi) {
     auto& u{state.u};
     const auto& grid{state.grid};
-    const Vec3i res{grid.resolution()};
 
     const Real scale{1 / grid.cellSize()};
 
@@ -144,10 +178,7 @@ void PressureProjector::m_updateVelocity(FluidState& state, const VecX& pressure
                     Vec3i low{high};
                     low(axis) -= 1;
 
-                    const bool hasLow{low(axis) >= 0};
-                    const bool hasHigh{high(axis) < res(axis)};
-
-                    if (!hasLow || !hasHigh) {
+                    if (weights(f) == 0) {
                         u(f) = 0;
                         continue;
                     }
@@ -155,14 +186,9 @@ void PressureProjector::m_updateVelocity(FluidState& state, const VecX& pressure
                     const Index cellLow{grid.cellIndex(low)};
                     const Index cellHigh{grid.cellIndex(high)};
 
-                    if (isSolid[cellLow] || isSolid[cellHigh]) {
-                        u(f) = 0;
-                        continue;
-                    }
-
                     const bool lowLiquid{dof[cellLow] >= 0};
                     const bool highLiquid{dof[cellHigh] >= 0};
-                    const auto& phi{state.liquidPhi};
+                    const auto& phi{liquidPhi};
 
                     if (lowLiquid && highLiquid) {
                         u(f) -= scale * (pressureAt(cellHigh) - pressureAt(cellLow));
@@ -182,7 +208,7 @@ void PressureProjector::m_updateVelocity(FluidState& state, const VecX& pressure
 }
 
 std::pair<SparseMatrix, std::vector<Index>> PressureProjector::m_buildLiquidMatrix(
-    const MacGrid& grid, const std::vector<bool>& isLiquid, const std::vector<bool>& isSolid,
+    const MacGrid& grid, const std::vector<bool>& isLiquid, const VecX& weights,
     const VecX& liquidPhi) {
     const Index cellCount{grid.cellCount()};
     const Vec3i res{grid.resolution()};
@@ -200,7 +226,8 @@ std::pair<SparseMatrix, std::vector<Index>> PressureProjector::m_buildLiquidMatr
         for (int j{}; j < res(1); j++)
             for (int i{}; i < res(0); i++) {
                 const Vec3i base{i, j, k};
-                const Index r{dof[grid.cellIndex(base)]};
+                const Index self{grid.cellIndex(base)};
+                const Index r{dof[self]};
                 if (r == -1) continue;
 
                 Real diag{};
@@ -209,20 +236,25 @@ std::pair<SparseMatrix, std::vector<Index>> PressureProjector::m_buildLiquidMatr
                         Vec3i v{base};
                         v(axis) += s;
 
-                        if (v(axis) < 0 || v(axis) >= res(axis)) continue;  // wall: Neumann
+                        const Index face{grid.faceIndex(axis, s < 0 ? base : v)};
+                        const Real w{weights(face)};
+                        if (w == 0) continue;  // domain wall or solid neighbour: Neumann
 
+                        // w > 0 guarantees that v is inside the grid.
                         const Index nb{grid.cellIndex(v)};
-                        if (isSolid[nb]) continue;  // solid: Neumann
 
                         if (isLiquid[nb]) {
-                            diag += scale;
-                            triplets.emplace_back(r, dof[nb], -scale);
+                            diag += w * scale;
+                            triplets.emplace_back(r, dof[nb], -w * scale);
                         } else {
-                            const Index self{grid.cellIndex(base)};
-                            diag += scale / surfaceFraction(liquidPhi(self), liquidPhi(nb));
+                            diag += w * scale / surfaceFraction(liquidPhi(self), liquidPhi(nb));
                         }
                     }
                 }
+
+                // Every face of this cell is blocked: its RHS is 0 too, so give it a diagonal to
+                // keep the matrix non-singular. Then p = 0.
+                if (diag == 0) diag = scale;
                 triplets.emplace_back(r, r, diag);
             }
     }

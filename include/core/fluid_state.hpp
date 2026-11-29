@@ -15,6 +15,9 @@ namespace sfs {
  *  - solidPhi              one value per node: signed distance to the solids, negative inside them
  *  - openFaceFractions     one value per face: the fraction of the face area not covered by solids
  *                          (1 = fully open, 0 = wall
+ *  - psi                   one value per edge: the stream function of the last projection, each
+ *                          edge storing its component along the edge; empty when the projector
+ *                          does not compute one
  *  - particles             FLIP particles; empty when transport does not use them.
  */
 struct FluidState {
@@ -23,6 +26,7 @@ struct FluidState {
     VecX liquidPhi;
     VecX solidPhi;
     VecX openFaceFractions;
+    VecX psi;
     Particles particles;
 
     void allocate(const MacGrid& newGrid);
@@ -39,6 +43,13 @@ struct FluidState {
     [[nodiscard]] Vec3 velocityAt(const Vec3& position) const;
 
     /*
+     * Returns the stream function at an arbitrary world position, by trilinear interpolation of
+     * the edge values stored in `psi`: each component from the edges along its axis. Zero when
+     * psi is empty.
+     */
+    [[nodiscard]] Vec3 streamFunctionAt(const Vec3& position) const;
+
+    /*
      * The single definition of solid and liquid cells, used by the solver, the diagnostics and the
      * viewer alike.
      *
@@ -53,7 +64,6 @@ struct FluidState {
     [[nodiscard]] bool isLiquidCell(const Vec3i& cell) const;
     [[nodiscard]] std::vector<bool> solidMask() const;
     [[nodiscard]] std::vector<bool> liquidMask(const std::vector<bool>& solidMask) const;
-
 };
 
 }

@@ -36,6 +36,7 @@ struct FrameField {
  * Fields written by the simulation:
  *  - liquidPhi             cell       1 component
  *  - u                     face       1 component
+ *  - psi                   edge       1 component   (only when the projector computes one)
  *  - particles.position    particle   3 components
  *  - particles.velocity    particle   3 components
  *  - solidPhi              node       1 component   (static, written once per recording)
@@ -104,7 +105,8 @@ private:
 /*
  * Reads a recording written by RecordingWriter. The frame rate is taken from the times of the
  * first two frames (0 if there is only one frame). load() fills a state with the static fields and
- * the given frame, and returns the frame's time.
+ * the given frame, and returns the frame's time. psi is cleared first, so a frame without it (the
+ * first one, or any frame of a pressure run) does not keep the one of a previously loaded frame.
  */
 class RecordingReader {
 public:

@@ -23,4 +23,7 @@ namespace sfs {
 void extrapolateVelocity(const MacGrid& grid, const std::vector<bool>& isLiquid,
                          const std::vector<bool>& isSolid, VecX& u, int layers);
 
+void extrapolateVelocityFaces(const MacGrid& grid, const std::vector<bool>& valid,
+                         const std::vector<bool>& isSolid, VecX& u, int layers);
+
 }

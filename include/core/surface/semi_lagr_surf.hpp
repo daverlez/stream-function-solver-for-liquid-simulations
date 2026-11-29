@@ -4,7 +4,6 @@
 
 namespace sfs {
 class SemiLagrSurface : public LiquidSurface {
-
     void update(FluidState& state, Real dt) override;
 
     static constexpr int m_solidExtrapolationPasses{3};

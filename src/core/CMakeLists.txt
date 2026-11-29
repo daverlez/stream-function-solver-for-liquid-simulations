@@ -3,18 +3,23 @@ add_library(sfs_core STATIC
     fluid_state.cpp
     simulation.cpp
     stages.cpp
+    visualization.cpp
     grid/extrapolation.cpp
     grid/sampling.cpp
     io/mesh_export.cpp
     io/ply.cpp
     io/recording.cpp
     operators/operators.cpp
+    projection/mic_preconditioner.cpp
     projection/pressure_projector.cpp
+    projection/stream_function_projection.cpp
     scenes/scene.cpp
     surface/level_set.cpp
+    surface/particle_surf.cpp
     surface/semi_lagr_surf.cpp
     surface/surface_mesh.cpp
     transport/semi_lagrangian.cpp
+    transport/flip.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 

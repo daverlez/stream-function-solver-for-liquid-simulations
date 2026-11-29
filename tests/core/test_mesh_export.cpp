@@ -42,7 +42,7 @@ TEST(MeshExport, WritesTheSolidOnceAndTheLiquidOfEveryFrame) {
 
     const fs::path output = recording / "meshes";
     Index reported = 0;
-    exportMeshes(recording, output, [&](Index written, Index total) {
+    exportMeshes(recording, output, true, [&](Index written, Index total) {
         EXPECT_EQ(written, reported + 1);
         EXPECT_EQ(total, 3);
         reported = written;
@@ -58,13 +58,14 @@ TEST(MeshExport, WritesTheSolidOnceAndTheLiquidOfEveryFrame) {
     EXPECT_NE(manifest.find("\"frameCount\": 3,"), std::string::npos);
     EXPECT_NE(manifest.find("\"framesPerSecond\": 30,"), std::string::npos);
     EXPECT_NE(manifest.find("\"domainMax\": [1, 1, 1],"), std::string::npos);
+    EXPECT_NE(manifest.find("\"smoothSurface\": true,"), std::string::npos);
 
     fs::remove_all(recording);
 }
 
 TEST(MeshExport, ThrowsWithoutARecording) {
     const fs::path directory = makeTemporaryDirectory("export_empty");
-    EXPECT_THROW(exportMeshes(directory, directory / "meshes"), std::runtime_error);
+    EXPECT_THROW(exportMeshes(directory, directory / "meshes", true), std::runtime_error);
     fs::remove_all(directory);
 }
 

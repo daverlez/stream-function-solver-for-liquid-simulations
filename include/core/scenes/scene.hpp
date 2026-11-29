@@ -31,10 +31,11 @@ struct Scene {
     [[nodiscard]] MacGrid makeGrid() const { return MacGrid(resolution, cellSize); }
 };
 
-enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble };
+enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass, ObliqueDam };
 
 /*
- * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive outside.
+ * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive
+ * outside.
  */
 [[nodiscard]] Real boxSignedDistance(const Vec3& p, const Vec3& lo, const Vec3& hi);
 
@@ -50,7 +51,7 @@ enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble };
 [[nodiscard]] Scene makeDamBreakScene(int resolution = 32);
 
 /*
- * Just like makeDamBreakScene, but the fluid can only go through a circular hole. 
+ * Just like makeDamBreakScene, but the fluid can only go through a circular hole.
  */
 [[nodiscard]] Scene makeDamBreakHoles(int resolution = 32);
 
@@ -65,6 +66,15 @@ enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble };
  * field that is divergence free in the air too should preserve it.
  */
 [[nodiscard]] Scene makeAirBubbleScene(int resolution = 32);
+
+[[nodiscard]] Scene makeHourglassScene(int resolution = 32);
+
+/*
+ * Makes a scene enclosed in a unit cube (y-up): a dam-break column of liquid collapses towards a
+ * solid block lying on the floor. The block is turned by angleDegrees about the vertical axis, so
+ * its walls cut diagonally through the grid cells (partially open faces).
+ */
+[[nodiscard]] Scene makeObliqueDamScene(int resolution = 32, Real angleDegrees = 50);
 
 /*
  * Makes the scene of the given type

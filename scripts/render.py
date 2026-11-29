@@ -3,7 +3,13 @@ Renders the meshes written by sfs_export in the style of the figures of Ando et 
 glossy liquid in a cut-away grey container, on a white background with soft shadows.
 
     blender -b -P scripts/render.py -- MESHES_DIRECTORY [--output DIRECTORY]
-        [--engine {eevee,cycles}] [--resolution WIDTH HEIGHT] [--samples N] [--frames FIRST LAST]
+        [--view {surface,particles,split}] [--engine {eevee,cycles}] [--resolution WIDTH HEIGHT]
+        [--samples N] [--frames FIRST LAST]
+
+--view picks what is drawn: the liquid surface (default), the FLIP particles as small spheres
+coloured by the stream function, or both as in the paper's Figure 1, the particles in the half of
+the domain with the smaller x (on the left of the image) and the surface in the other half. The
+last two need a recording with particles.
 
 On macOS, `blender` is /Applications/Blender.app/Contents/MacOS/Blender. Needs Blender 4.2 or
 newer. Writes one PNG per frame to DIRECTORY (default: the renders folder next to
@@ -14,6 +20,7 @@ Cycles path traces the same scene, much slower but with physically based light t
 """
 
 import argparse
+import bmesh
 import json
 import math
 import shutil
@@ -31,6 +38,9 @@ CONTAINER_ROUGHNESS = 0.6
 GROUND_COLOR = (0.8, 0.8, 0.8, 1.0)
 GROUND_ROUGHNESS = 0.9
 SMOOTHING_ANGLE = math.radians(50)
+PARTICLE_RADIUS_IN_CELLS = 0.2
+PARTICLE_ROUGHNESS = 0.5
+SPLIT_POSITION = 0.5
 
 CAMERA_AZIMUTH = math.radians(20)
 CAMERA_ELEVATION = math.radians(25)
@@ -49,6 +59,7 @@ def parse_arguments():
     parser = argparse.ArgumentParser(prog="blender -b -P scripts/render.py --")
     parser.add_argument("meshes", type=Path, help="directory written by sfs_export")
     parser.add_argument("--output", type=Path, help="where the PNGs and the video go")
+    parser.add_argument("--view", choices=("surface", "particles", "split"), default="surface")
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
     parser.add_argument("--resolution", type=int, nargs=2, default=(1280, 720),
                         metavar=("WIDTH", "HEIGHT"))
@@ -88,6 +99,46 @@ def make_cutaway(material):
     return material
 
 
+def make_particle_material():
+    material = make_material("Particles", (1, 1, 1, 1), PARTICLE_ROUGHNESS)
+    nodes = material.node_tree.nodes
+    color = nodes.new("ShaderNodeAttribute")
+    color.attribute_name = "Col"
+    base_color = nodes["Principled BSDF"].inputs["Base Color"]
+    material.node_tree.links.new(color.outputs["Color"], base_color)
+    return material
+
+
+def make_particle_nodes(material, radius, keep_below_x):
+    tree = bpy.data.node_groups.new("Particles", "GeometryNodeTree")
+    tree.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+    tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+    nodes, links = tree.nodes, tree.links
+    geometry = nodes.new("NodeGroupInput").outputs[0]
+
+    if keep_below_x is not None:
+        position = nodes.new("GeometryNodeInputPosition")
+        separate = nodes.new("ShaderNodeSeparateXYZ")
+        beyond = nodes.new("ShaderNodeMath")
+        beyond.operation = "GREATER_THAN"
+        beyond.inputs[1].default_value = keep_below_x
+        delete = nodes.new("GeometryNodeDeleteGeometry")
+        links.new(position.outputs["Position"], separate.inputs["Vector"])
+        links.new(separate.outputs["X"], beyond.inputs[0])
+        links.new(geometry, delete.inputs["Geometry"])
+        links.new(beyond.outputs["Value"], delete.inputs["Selection"])
+        geometry = delete.outputs["Geometry"]
+
+    to_points = nodes.new("GeometryNodeMeshToPoints")
+    to_points.inputs["Radius"].default_value = radius
+    set_material = nodes.new("GeometryNodeSetMaterial")
+    set_material.inputs["Material"].default_value = material
+    links.new(geometry, to_points.inputs["Mesh"])
+    links.new(to_points.outputs["Points"], set_material.inputs["Geometry"])
+    links.new(set_material.outputs["Geometry"], nodes.new("NodeGroupOutput").inputs[0])
+    return tree
+
+
 def vertex_count(ply_path):
     with open(ply_path, "rb") as ply:
         for line in ply:
@@ -98,17 +149,42 @@ def vertex_count(ply_path):
     return 0
 
 
-def import_mesh(path, name, material):
+def import_ply(path, name):
     if vertex_count(path) == 0:
         return None
     bpy.ops.object.select_all(action="DESELECT")
     bpy.ops.wm.ply_import(filepath=str(path), forward_axis="NEGATIVE_Z", up_axis="Y")
     mesh_object = bpy.context.selected_objects[0]
     mesh_object.name = name
+    return mesh_object
+
+
+def cut_below(mesh_object, x):
+    mesh = bmesh.new()
+    mesh.from_mesh(mesh_object.data)
+    bmesh.ops.bisect_plane(mesh, geom=mesh.verts[:] + mesh.edges[:] + mesh.faces[:],
+                           plane_co=(x, 0, 0), plane_no=(1, 0, 0), clear_inner=True)
+    mesh.to_mesh(mesh_object.data)
+    mesh.free()
+
+
+def import_mesh(path, name, material, keep_from_x=None):
+    mesh_object = import_ply(path, name)
+    if mesh_object is None:
+        return None
+    if keep_from_x is not None:
+        cut_below(mesh_object, keep_from_x)
     mesh_object.data.materials.append(material)
     mesh_object.data.shade_smooth()
     mesh_object.data.set_sharp_from_angle(angle=SMOOTHING_ANGLE)
     return mesh_object
+
+
+def import_particles(path, nodes):
+    particles = import_ply(path, "Particles")
+    if particles is not None:
+        particles.modifiers.new("Spheres", "NODES").node_group = nodes
+    return particles
 
 
 def remove(mesh_object):
@@ -213,7 +289,11 @@ def main():
     first, last = args.frames or (0, frame_count - 1)
     if not 0 <= first <= last < frame_count:
         sys.exit(f"frames must satisfy 0 <= FIRST <= LAST < {frame_count}")
-    output = args.output or args.meshes.parent / "renders"
+    particles_pattern = manifest.get("particlesPattern")
+    if args.view != "surface" and not particles_pattern:
+        sys.exit(f"--view {args.view} needs a recording with FLIP particles")
+    default_output = "renders" if args.view == "surface" else f"renders-{args.view}"
+    output = args.output or args.meshes.parent / default_output
     output.mkdir(parents=True, exist_ok=True)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -222,6 +302,8 @@ def main():
     setup_world(scene)
     corners = [to_blender(manifest["domainMin"]), to_blender(manifest["domainMax"])]
     setup_stage(scene, Vector(map(min, *corners)), Vector(map(max, *corners)))
+    low_x, high_x = manifest["domainMin"][0], manifest["domainMax"][0]
+    split_x = low_x + SPLIT_POSITION * (high_x - low_x) if args.view == "split" else None
 
     container_material = make_cutaway(
         make_material("Container", CONTAINER_COLOR, CONTAINER_ROUGHNESS))
@@ -232,14 +314,24 @@ def main():
         container.visible_glossy = False
         container.visible_transmission = False
     liquid_material = make_material("Liquid", LIQUID_COLOR, LIQUID_ROUGHNESS)
+    particle_nodes = None
+    if args.view != "surface":
+        radius = PARTICLE_RADIUS_IN_CELLS * manifest["cellSize"]
+        particle_nodes = make_particle_nodes(make_particle_material(), radius, split_x)
 
     for frame in range(first, last + 1):
-        liquid_path = args.meshes / (manifest["liquidPattern"] % frame)
-        liquid = import_mesh(liquid_path, "Liquid", liquid_material)
+        shown = []
+        if args.view != "particles":
+            liquid_path = args.meshes / (manifest["liquidPattern"] % frame)
+            shown.append(import_mesh(liquid_path, "Liquid", liquid_material, split_x))
+        if particle_nodes:
+            particles_path = args.meshes / (particles_pattern % frame)
+            shown.append(import_particles(particles_path, particle_nodes))
         scene.render.filepath = str(output / f"frame_{frame:05d}.png")
         bpy.ops.render.render(write_still=True)
-        if liquid:
-            remove(liquid)
+        for mesh_object in shown:
+            if mesh_object:
+                remove(mesh_object)
         print(f"rendered frame {frame} ({frame - first + 1} / {last - first + 1})", flush=True)
 
     encode_video(output, first, last - first + 1, manifest["framesPerSecond"] or 30)
