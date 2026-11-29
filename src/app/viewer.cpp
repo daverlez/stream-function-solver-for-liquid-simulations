@@ -18,6 +18,7 @@
 
 #include "core/diagnostics.hpp"
 #include "core/simulation.hpp"
+#include "core/visualization.hpp"
 
 namespace sfs::app {
 
@@ -405,11 +406,15 @@ void Viewer::updateVisualization() {
     liquidPhi->setIsosurfaceVizEnabled(true);
     liquidPhi->setEnabled(true);
 
-    if (state.particles.size() > 0)
-        polyscope::registerPointCloud("particles", state.particles.positions)
-            ->setIgnoreSlicePlane(m_slabPlane->name, true);
-    else
+    if (state.particles.size() > 0) {
+        auto* particles = polyscope::registerPointCloud("particles", state.particles.positions);
+        particles->setIgnoreSlicePlane(m_slabPlane->name, true);
+        if (state.psi.size() == state.grid.edgeCount())
+            particles->addColorQuantity("stream function", streamFunctionColors(state))
+                ->setEnabled(true);
+    } else {
         polyscope::removePointCloud("particles");
+    }
 
     updateFieldView();
     updateVelocityArrows();
