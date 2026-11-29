@@ -77,8 +77,11 @@ public:
      * the previous step (equation 19 from the paper), so its stopping test ||r|| < tol ||b||
      * becomes the one of the paper, ||r|| / ||r0|| < solverTolerance. The paper uses 1e-4; here it
      * makes the dam break unstable (with semi-Lagrangian advection), so the default is 1e-6.
-     * Unknowns in the air have a zero row: they are left out of the solve, and their psi is then
-     * reset to 0, since it does not affect any velocity that is kept.
+     * Unknowns in the air have a zero row and are left out of the solve. Afterwards, psi is reset
+     * to 0 on every edge that does not border a face with liquid: it only moves air, whose
+     * velocities are extrapolated anyway, and only the regularizer holds it. Through the warm
+     * start it would otherwise grow without bound and, once the liquid reaches it, make ||r0||
+     * so large that the relative tolerance leaves errors of several percent.
      *
      * psi is kept in state.psi, so that it is recorded with the other fields. On open faces,
      * u = (C psi) / A. Faces not touching any liquid cell then get velocities
