@@ -214,8 +214,9 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     const Real rhsNorm = rhs.norm();
     stats.residual = rhsNorm > 0 ? (K * x - rhs).norm() / rhsNorm : Real{0};
 
+    const VecX liquidEdges = m_curlZ.transpose().cwiseAbs() * rho.faces.cwiseSign();
     for (Index unknown = 0; unknown < K.rows(); ++unknown)
-        if (diagonal[unknown] <= 0) x[unknown] = 0;
+        if (liquidEdges[unknown] == 0) x[unknown] = 0;
     state.psi = m_Z * x;
     const VecX flux = m_curlZ * x;
     for (Index face = 0; face < grid.faceCount(); ++face)

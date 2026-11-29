@@ -29,7 +29,9 @@ std::vector<FaceStatus> classifyFaces(const MacGrid& grid, const std::vector<boo
 
                     const Index lowCell = grid.cellIndex(low);
                     const Index highCell = grid.cellIndex(high);
-                    if (isSolid[lowCell] || isSolid[highCell])
+                    if (isSolid[lowCell] && isSolid[highCell])
+                        status[face] = FaceStatus::Unknown;
+                    else if (isSolid[lowCell] || isSolid[highCell])
                         status[face] = FaceStatus::Fixed;
                     else if (isLiquid[lowCell] || isLiquid[highCell])
                         status[face] = FaceStatus::Known;
@@ -39,12 +41,10 @@ std::vector<FaceStatus> classifyFaces(const MacGrid& grid, const std::vector<boo
     return status;
 }
 
-}
-
-void extrapolateVelocity(const MacGrid& grid, const std::vector<bool>& isLiquid,
-                         const std::vector<bool>& isSolid, VecX& u, int layers) {
-    std::vector<FaceStatus> status = classifyFaces(grid, isLiquid, isSolid);
-
+// just like former extrapolateVelocity, but more flexible to handle different FaceStatus types
+void extrapolateFromStatus(const MacGrid& grid, std::vector<FaceStatus> status, 
+                            VecX& u, int layers) {
+    
     for (int layer = 0; layer < layers; ++layer) {
         const VecX previous = u;
         std::vector<FaceStatus> next = status;
@@ -83,5 +83,26 @@ void extrapolateVelocity(const MacGrid& grid, const std::vector<bool>& isLiquid,
     for (Index face = 0; face < u.size(); ++face)
         if (status[face] == FaceStatus::Unknown) u[face] = 0;
 }
+
+}
+
+// exactly the same as before
+void extrapolateVelocity(const MacGrid& grid, const std::vector<bool>& isLiquid,
+                         const std::vector<bool>& isSolid, VecX& u, int layers) {
+    extrapolateFromStatus(grid, classifyFaces(grid, isLiquid, isSolid), u, layers);
+}
+
+void extrapolateVelocityFaces(const MacGrid& grid, const std::vector<bool>& valid,
+                         const std::vector<bool>& isSolid, VecX& u, int layers) {
+    // build and set up status ("known" faces get particle weight)
+    std::vector<FaceStatus> status = classifyFaces(grid, std::vector<bool>(grid.cellCount(), false), isSolid);
+    for (Index face = 0; face < u.size(); ++face) {
+        if (status[face] != FaceStatus::Fixed && valid[face]) {
+            status[face] = FaceStatus::Known;
+        }
+    }
+    extrapolateFromStatus(grid, status, u, layers);
+}
+
 
 }

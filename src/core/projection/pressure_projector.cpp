@@ -34,10 +34,13 @@ ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
     const auto assemblyStart{std::chrono::steady_clock::now()};
 
     const std::vector<bool> isSolid{state.solidMask()};
-    const std::vector<bool> isLiquid{state.liquidMask(isSolid)};
+    const VecX liquidPhi{m_solvedLiquidPhi(state, isSolid)};
+    std::vector<bool> isLiquid(grid.cellCount());
+    for (Index cell{}; cell < grid.cellCount(); cell++)
+        isLiquid[cell] = !isSolid[cell] && liquidPhi(cell) < 0;
     const VecX weights{m_computeWeights(state, isSolid)};
 
-    auto [A, dof] = m_buildLiquidMatrix(grid, isLiquid, weights, state.liquidPhi);
+    auto [A, dof] = m_buildLiquidMatrix(grid, isLiquid, weights, liquidPhi);
 
     if (A.rows() == 0) return {};
 
@@ -74,10 +77,26 @@ ProjectionStats PressureProjector::project(FluidState& state, Real /*dt*/) {
     for (Index cell = 0; cell < grid.cellCount(); ++cell)
         if (dof[cell] >= 0) m_previousPressure[cell] = pressure[dof[cell]];
 
-    m_updateVelocity(state, pressure, dof, weights);
+    m_updateVelocity(state, pressure, dof, weights, liquidPhi);
     extrapolateVelocity(grid, isLiquid, isSolid, state.u, m_extrapolationLayers);
 
     return stats;
+}
+
+VecX PressureProjector::m_solvedLiquidPhi(const FluidState& state,
+                                          const std::vector<bool>& isSolid) {
+    const auto& grid{state.grid};
+    const Vec3i res{grid.resolution()};
+    const Real h{grid.cellSize()};
+    VecX liquidPhi{state.liquidPhi};
+
+    for (const Vec3& position : state.particles.positions) {
+        Vec3i cell = ((position - grid.origin()) / h).array().floor().cast<int>();
+        cell = cell.cwiseMax(Vec3i::Zero()).cwiseMin(res - Vec3i::Ones());
+        const Index c{grid.cellIndex(cell)};
+        if (!isSolid[c] && liquidPhi(c) >= 0) liquidPhi(c) = -m_occupiedCellDepth * h;
+    }
+    return liquidPhi;
 }
 
 VecX PressureProjector::m_computeWeights(const FluidState& state,
@@ -135,7 +154,8 @@ VecX PressureProjector::m_computeRHS(const FluidState& state, const VecX& weight
 }
 
 void PressureProjector::m_updateVelocity(FluidState& state, const VecX& pressure,
-                                         const std::vector<Index>& dof, const VecX& weights) {
+                                         const std::vector<Index>& dof, const VecX& weights,
+                                         const VecX& liquidPhi) {
     auto& u{state.u};
     const auto& grid{state.grid};
 
@@ -168,7 +188,7 @@ void PressureProjector::m_updateVelocity(FluidState& state, const VecX& pressure
 
                     const bool lowLiquid{dof[cellLow] >= 0};
                     const bool highLiquid{dof[cellHigh] >= 0};
-                    const auto& phi{state.liquidPhi};
+                    const auto& phi{liquidPhi};
 
                     if (lowLiquid && highLiquid) {
                         u(f) -= scale * (pressureAt(cellHigh) - pressureAt(cellLow));

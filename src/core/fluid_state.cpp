@@ -51,6 +51,31 @@ Vec3 FluidState::velocityAt(const Vec3& position) const {
     return {velocityComponentAt(0, position), velocityComponentAt(1, position),
             velocityComponentAt(2, position)};
 }
+
+Vec3 FluidState::streamFunctionAt(const Vec3& position) const {
+    if (psi.size() != grid.edgeCount()) return Vec3::Zero();
+
+    Vec3 result;
+    for (int axis = 0; axis < 3; ++axis) {
+        const Vec3i dim = grid.edgeResolution(axis);
+        Vec3 q = (position - grid.origin()) / grid.cellSize();
+        q[axis] -= 0.5;
+        q = q.cwiseMax(Vec3::Zero()).cwiseMin((dim - Vec3i::Ones()).cast<Real>());
+        const Vec3i low = q.cast<int>().cwiseMin((dim - Vec3i::Constant(2)).cwiseMax(0));
+        const Vec3 t = q - low.cast<Real>();
+
+        Real value = 0;
+        for (int corner = 0; corner < 8; ++corner) {
+            const Vec3i offset(corner & 1, (corner >> 1) & 1, corner >> 2);
+            const Vec3i edge = (low + offset).cwiseMin(dim - Vec3i::Ones());
+            Real weight = 1;
+            for (int a = 0; a < 3; ++a) weight *= offset[a] ? t[a] : 1 - t[a];
+            value += weight * psi(grid.edgeIndex(axis, edge));
+        }
+        result[axis] = value;
+    }
+    return result;
+}
 bool FluidState::isSolidCell(const Vec3i& cell) const {
     Real sum{};
     for (int a{}; a <= 1; a++)

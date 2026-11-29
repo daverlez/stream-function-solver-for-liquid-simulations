@@ -77,16 +77,22 @@ BLENDER=/Your/Path/To/Blender
 $BLENDER -b -P scripts/render.py -- RECORDING_DIRECTORY/meshes
 ```
 
+For recordings with FLIP particles, `sfs_export` rebuilds the liquid surface from the particles
+on a grid twice as fine as the simulation's (Zhu and Bridson 2005): the simulated level set has
+cell-sized lumps that flicker from frame to frame and breaks thin streams into pieces.
+`sfs_export RECORDING_DIRECTORY --raw` meshes the simulated level set as it is.
+
 The `renders` folder gets one PNG per frame and, if ffmpeg is on the `PATH`, `video.mp4`. Options
 of `render.py` go after the `--`:
 
-| Option                   | Default                       | Notes                                                    |
-|--------------------------|-------------------------------|----------------------------------------------------------|
-| `--engine eevee\|cycles` | `eevee`                       | Eevee rasterizes, about a second per 1280x720 frame; Cycles path traces (slower, and its first run compiles the GPU kernels for about a minute) |
-| `--resolution W H`       | `1280 720`                    | `--resolution 640 360 --samples 16` gives a quick preview |
-| `--samples N`            | `64`                          |                                                          |
-| `--frames FIRST LAST`    | all frames                    |                                                          |
-| `--output DIRECTORY`     | `RECORDING_DIRECTORY/renders` |                                                          |
+| Option                             | Default                       | Notes                                                    |
+|------------------------------------|-------------------------------|----------------------------------------------------------|
+| `--view surface\|particles\|split` | `surface`                     | `particles` draws the FLIP particles coloured by the stream function (normalized per frame, as in the paper); `split` draws them in the half of the domain with the smaller x and the liquid surface in the other half, like Figure 1 of the paper. Both need a recording made with FLIP |
+| `--engine eevee\|cycles`           | `eevee`                       | Eevee rasterizes, about a second per 1280x720 frame; Cycles path traces (slower, and its first run compiles the GPU kernels for about a minute) |
+| `--resolution W H`                 | `1280 720`                    | `--resolution 640 360 --samples 16` gives a quick preview |
+| `--samples N`                      | `64`                          |                                                          |
+| `--frames FIRST LAST`              | all frames                    |                                                          |
+| `--output DIRECTORY`               | `RECORDING_DIRECTORY/renders` | `renders-particles` and `renders-split` for the other views |
 
 Colours, camera and lights are constants at the top of `scripts/render.py`.
 
