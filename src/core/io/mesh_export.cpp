@@ -22,7 +22,7 @@ std::filesystem::path framePath(const std::filesystem::path& directory, const ch
 }
 
 void writeManifest(const std::filesystem::path& path, const RecordingReader& recording,
-                   const MacGrid& grid, bool hasParticles) {
+                   const MacGrid& grid, bool hasParticles, bool smoothSurface) {
     const Vec3 low = grid.origin();
     const Vec3 high = low + grid.cellSize() * grid.resolution().cast<Real>();
     std::ofstream manifest(path);
@@ -38,6 +38,7 @@ void writeManifest(const std::filesystem::path& path, const RecordingReader& rec
              << "  \"domainMax\": [" << high[0] << ", " << high[1] << ", " << high[2] << "],\n"
              << "  \"solid\": \"solid.ply\",\n"
              << "  \"liquidPattern\": \"liquid/frame_%05d.ply\",\n"
+             << "  \"smoothSurface\": " << (smoothSurface ? "true" : "false") << ",\n"
              << "  \"particlesPattern\": "
              << (hasParticles ? "\"particles/frame_%05d.ply\"" : "null") << "\n"
              << "}\n";
@@ -46,7 +47,7 @@ void writeManifest(const std::filesystem::path& path, const RecordingReader& rec
 }
 
 void exportMeshes(const std::filesystem::path& recordingDirectory,
-                  const std::filesystem::path& outputDirectory,
+                  const std::filesystem::path& outputDirectory, bool smoothSurface,
                   const std::function<void(Index written, Index total)>& onFrame) {
     const RecordingReader recording(recordingDirectory);
     std::filesystem::create_directories(outputDirectory / "liquid");
@@ -61,14 +62,16 @@ void exportMeshes(const std::filesystem::path& recordingDirectory,
             hasParticles = state.particles.size() > 0;
             if (hasParticles) std::filesystem::create_directories(outputDirectory / "particles");
         }
-        writePly(framePath(outputDirectory, "liquid", frame), liquidSurfaceMesh(state));
+        writePly(framePath(outputDirectory, "liquid", frame),
+                 liquidSurfaceMesh(state, smoothSurface));
         if (hasParticles)
             writePly(framePath(outputDirectory, "particles", frame), state.particles.positions,
                      streamFunctionColors(state));
         if (onFrame) onFrame(frame + 1, recording.frameCount());
     }
 
-    writeManifest(outputDirectory / "meshes.json", recording, state.grid, hasParticles);
+    writeManifest(outputDirectory / "meshes.json", recording, state.grid, hasParticles,
+                  smoothSurface);
 }
 
 }

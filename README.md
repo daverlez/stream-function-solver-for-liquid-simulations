@@ -77,6 +77,11 @@ BLENDER=/Your/Path/To/Blender
 $BLENDER -b -P scripts/render.py -- RECORDING_DIRECTORY/meshes
 ```
 
+For recordings with FLIP particles, `sfs_export` rebuilds the liquid surface from the particles
+on a grid twice as fine as the simulation's (Zhu and Bridson 2005): the simulated level set has
+cell-sized lumps that flicker from frame to frame and breaks thin streams into pieces.
+`sfs_export RECORDING_DIRECTORY --raw` meshes the simulated level set as it is.
+
 The `renders` folder gets one PNG per frame and, if ffmpeg is on the `PATH`, `video.mp4`. Options
 of `render.py` go after the `--`:
 

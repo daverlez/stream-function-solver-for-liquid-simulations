@@ -30,12 +30,23 @@ struct TriangleMesh {
 TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues);
 
 /*
- * The surface of the liquid: the zero level of liquidPhi, cut off where it enters the solids so
- * that the mesh stays closed where the liquid touches a wall. liquidPhi lives at cell centres, so
- * it is meshed on the lattice whose nodes are the cell centres; solidPhi is taken at the cell
- * centres as the average of the eight corners, as in FluidState::isSolidCell.
+ * The surface of the liquid: the zero level of a cell-centred level set, cut off where it enters
+ * the solids so that the mesh stays closed where the liquid touches a wall. The level set is
+ * meshed on the lattice whose nodes are the cell centres, with solidPhi interpolated there
+ * (trilinearly from the nodes: the average of the eight corners, as in FluidState::isSolidCell).
+ *
+ * By default, or when the state has no particles, the level set is liquidPhi.
+ *
+ * With `smooth` and FLIP particles, it is rebuilt from the particles on a grid twice as fine, as
+ * in [Zhu and Bridson 2005]: phi(x) = |x - xbar(x)| - r, where xbar(x) is the average of the
+ * particles within R = 2h of x, weighted by (1 - |x - x_i|^2 / R^2)^3, and r = R / 4 keeps the
+ * surface of a flat pool where its particles end. A lone particle becomes a sphere of radius h/2,
+ * as in ParticleSurface. liquidPhi samples spheres of radius h/2 only at the cell centres, which
+ * gives cell-sized lumps that flicker as the particles move and breaks a stream thinner than a
+ * cell into pieces. Air pockets narrower than about R are filled in. As liquidPhi, phi is
+ * extended into the solids, so that the liquid stays on the walls.
  */
-TriangleMesh liquidSurfaceMesh(const FluidState& state);
+TriangleMesh liquidSurfaceMesh(const FluidState& state, bool smooth = false);
 
 /*
  * The surface of the solids, moved `inset` into them so that it does not coincide with the liquid
