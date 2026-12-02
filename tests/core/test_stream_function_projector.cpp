@@ -1,7 +1,9 @@
 #include <gtest/gtest.h>
 
 #include <Eigen/Geometry>
+#include <numbers>
 
+#include "core/diagnostics.hpp"
 #include "core/fluid_state.hpp"
 #include "core/grid/sampling.hpp"
 #include "core/operators/operators.hpp"
@@ -146,6 +148,97 @@ TEST(StreamFunction, SolidMotionCoversEveryPartlyCoveredFace) {
         EXPECT_NEAR(motion.faceVelocity[face], bodyVelocity[face], 1e-12);
     }
     EXPECT_GT(coveredFaces, 0);
+}
+
+FluidState makeFullBoxWithBall(int resolution, const Vec3& velocity, const Vec3& angularVelocity) {
+    FluidState state = makeClosedBoxWithBall(resolution);
+    state.liquidPhi.setConstant(-1);
+    state.rigidBodies.front().velocity = velocity;
+    state.rigidBodies.front().angularVelocity = angularVelocity;
+    return state;
+}
+
+std::vector<bool> facesNextToFluidCells(const FluidState& state) {
+    const MacGrid& grid = state.grid;
+    const std::vector<bool> isSolid = state.solidMask();
+    std::vector<bool> result(grid.faceCount(), false);
+    for (int axis = 0; axis < 3; ++axis) {
+        const Vec3i faceRes = grid.faceResolution(axis);
+        for (int k = 0; k < faceRes[2]; ++k)
+            for (int j = 0; j < faceRes[1]; ++j)
+                for (int i = 0; i < faceRes[0]; ++i) {
+                    const Vec3i high(i, j, k);
+                    const Vec3i low = high - Vec3i::Unit(axis);
+                    if (low[axis] < 0 || high[axis] == faceRes[axis] - 1) continue;
+                    result[grid.faceIndex(axis, high)] =
+                        !isSolid[grid.cellIndex(low)] || !isSolid[grid.cellIndex(high)];
+                }
+    }
+    return result;
+}
+
+Real liquidEnergy(const FluidState& state) {
+    const std::vector<bool> closed = closedFaceMask(state);
+    const Real h = state.grid.cellSize();
+    Real energy = 0;
+    for (Index face = 0; face < state.grid.faceCount(); ++face)
+        if (!closed[face])
+            energy += state.openFaceFractions[face] * state.u[face] * state.u[face] * h * h * h / 2;
+    return energy;
+}
+
+TEST(StreamFunction, LiquidAroundAMovingBodyIsDivergenceFreeAndMeetsItsVelocity) {
+    FluidState state = makeFullBoxWithBall(16, Vec3(0.3, 1, -0.2), Vec3(0.5, 2, -1));
+    const MacGrid& grid = state.grid;
+    const std::vector<bool> closed = closedFaceMask(state);
+    const std::vector<bool> nextToFluid = facesNextToFluidCells(state);
+    const RigidBody& ball = state.rigidBodies.front();
+    const VecX bodyVelocity =
+        sampleAtFaces(grid, [&](const Vec3& p) { return ball.velocityAt(p); });
+    const VecX distance = sampleAtFaces(
+        grid, [&](const Vec3& p) -> Vec3 { return Vec3::Constant(ball.signedDistance(p)); });
+    StreamFunctionProjector().project(state, 0.01);
+
+    EXPECT_LT(maxLiquidDivergence(state), 1e-10);
+    int bodyFaces = 0;
+    for (Index face = 0; face < grid.faceCount(); ++face) {
+        if (!closed[face] || !nextToFluid[face]) continue;
+        const bool ofTheBall = distance[face] < 2 * grid.cellSize();
+        bodyFaces += ofTheBall;
+        EXPECT_NEAR(state.u[face], ofTheBall ? bodyVelocity[face] : 0, 1e-12);
+    }
+    EXPECT_GT(bodyFaces, 0);
+}
+
+TEST(StreamFunction, ProjectingTwiceAroundAMovingBodyChangesNothing) {
+    FluidState state = makeFullBoxWithBall(16, Vec3(0.3, 1, -0.2), Vec3(0.5, 2, -1));
+    const std::vector<bool> nextToFluid = facesNextToFluidCells(state);
+    StreamFunctionProjector projector;
+    projector.project(state, 0.01);
+    const VecX once = state.u;
+    state.psi.setZero();
+    projector.project(state, 0.01);
+
+    for (Index face = 0; face < state.grid.faceCount(); ++face)
+        if (nextToFluid[face]) EXPECT_NEAR(state.u[face], once[face], 1e-4);
+}
+
+TEST(StreamFunction, MovingBallDragsItsAddedMassAlong) {
+    FluidState state = makeFullBoxWithBall(32, Vec3(0.3, 1, -0.2), Vec3::Zero());
+    StreamFunctionProjector().project(state, 0.01);
+
+    const Real displaced = 4.0 / 3.0 * std::numbers::pi * 0.2 * 0.2 * 0.2;
+    const Real ballOfLiquid = displaced * Vec3(0.3, 1, -0.2).squaredNorm() / 2;
+    EXPECT_NEAR(liquidEnergy(state) / ballOfLiquid, 0.6, 0.06);
+}
+
+TEST(StreamFunction, SpinningBallBarelyMovesTheLiquid) {
+    FluidState state = makeFullBoxWithBall(32, Vec3::Zero(), Vec3(0.5, 5, 1));
+    StreamFunctionProjector().project(state, 0.01);
+
+    const Real displaced = 4.0 / 3.0 * std::numbers::pi * 0.2 * 0.2 * 0.2;
+    const Real ballOfLiquid = 0.4 * displaced * 0.2 * 0.2 * Vec3(0.5, 5, 1).squaredNorm() / 2;
+    EXPECT_LT(liquidEnergy(state) / ballOfLiquid, 0.02);
 }
 
 }

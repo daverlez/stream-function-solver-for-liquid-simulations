@@ -86,30 +86,19 @@ public:
      * psi = Z x minimizes the kinetic energy of u* - curl psi, with the divergence of psi as a
      * regularizer (equations 9-12 from the paper):
      *
-     *          (Z^T C^T [rho / A] C Z + Z^T D^T [rho W] D Z) x = Z^T C^T [rho] u*
+     *          (Z^T C^T [rho / A] C Z + Z^T D^T [rho W] D Z) x
+     *                      = Z^T C^T [rho / A] (A u* + (1 - A) v - C psi_s)
      *
      *  - C, D          curl and edge-to-node divergence
      *  - rho           face and node densities (liquidDensities)
      *  - A             open fraction of each face
      *  - W             1 on nodes whose edges are all unknowns, 0 next to solids, where the
      *                  regularizer is dropped (as in the paper)
+     *  - v             velocity from solid motion
+     *  - psi_s         psi from solid motion; psi = Z x + psi_s
      *
      * Z, C Z, D Z and W only depend on the solids: as in Algorithm 1 from the paper, they are
      * computed on the first call and again only when the closed faces change.
-     *
-     * Eigen's conjugate gradient with a MIC(0) preconditioner solves for the change of psi from
-     * the previous step (equation 19 from the paper), so its stopping test ||r|| < tol ||b||
-     * becomes the one of the paper, ||r|| / ||r0|| < solverTolerance. The paper uses 1e-4; here it
-     * makes the dam break unstable (with semi-Lagrangian advection), so the default is 1e-6.
-     * Unknowns in the air have a zero row and are left out of the solve. Afterwards, psi is reset
-     * to 0 on every edge that does not border a face with liquid: it only moves air, whose
-     * velocities are extrapolated anyway, and only the regularizer holds it. Through the warm
-     * start it would otherwise grow without bound and, once the liquid reaches it, make ||r0||
-     * so large that the relative tolerance leaves errors of several percent.
-     *
-     * psi is kept in state.psi, so that it is recorded with the other fields. On open faces,
-     * u = (C psi) / A. Faces not touching any liquid cell then get velocities
-     * extrapolated from the liquid, as in the pressure projector (Section 5.3 from the paper).
      */
     ProjectionStats project(FluidState& state, Real dt) override;
 
@@ -122,6 +111,7 @@ private:
     Real m_solverTolerance;
     std::vector<bool> m_closedFaces;
     SparseMatrix m_Z;
+    SparseMatrix m_curl;
     SparseMatrix m_curlZ;
     SparseMatrix m_divergenceZ;
     VecX m_regularizerWeights;

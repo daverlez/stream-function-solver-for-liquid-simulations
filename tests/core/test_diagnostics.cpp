@@ -56,6 +56,25 @@ TEST(Diagnostics, CellDivergenceIgnoresClosedFaces) {
     EXPECT_NEAR(div[grid.cellIndex(0, 1, 1)], 0.0, 1e-10);
 }
 
+TEST(Diagnostics, CellDivergenceCountsTheFluxOfAMovingBody) {
+    FluidState state;
+    state.allocate(MacGrid(Vec3i(12, 12, 12), 0.1));
+    const MacGrid& grid = state.grid;
+    RigidBody ball;
+    ball.shape = [](const Vec3& p) { return p.norm() - 0.25; };
+    ball.centerOfMass = Vec3(0.61, 0.58, 0.63);
+    ball.velocity = Vec3(1, -2, 0.5);
+    state.rigidBodies.push_back(ball);
+    state.solidPhi = sampleAtNodes(grid, [&](const Vec3& p) { return ball.signedDistance(p); });
+    state.openFaceFractions = computeOpenFaceFractions(grid, state.solidPhi);
+    state.u = sampleAtFaces(grid, [&](const Vec3&) { return ball.velocity; });
+
+    const VecX div = cellDivergence(state);
+    for (int k = 1; k < 11; ++k)
+        for (int j = 1; j < 11; ++j)
+            for (int i = 1; i < 11; ++i) EXPECT_NEAR(div[grid.cellIndex(i, j, k)], 0, 1e-10);
+}
+
 TEST(Diagnostics, ExactCellVelocitiesForLinearFields) {
     FluidState state = makeEmptyState();
     const MacGrid& grid = state.grid;

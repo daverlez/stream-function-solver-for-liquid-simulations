@@ -208,7 +208,8 @@ void StreamFunctionProjector::m_updateBasis(const MacGrid& grid,
                                            const std::vector<bool>& closedFaces) {
     m_closedFaces = closedFaces;
     m_Z = streamFunctionBasis(grid, closedFaces);
-    m_curlZ = curl(grid) * m_Z;
+    m_curl = curl(grid);
+    m_curlZ = m_curl * m_Z;
     m_divergenceZ = SparseMatrix(-nodeGradient(grid).transpose()) * m_Z;
     m_regularizerWeights = regularizerWeights(grid, m_Z);
 }
@@ -233,7 +234,12 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     weightedDivergence.prune(0.0);
     SparseMatrix K = SparseMatrix(m_curlZ.transpose()) * weightedCurl +
                      SparseMatrix(m_divergenceZ.transpose()) * weightedDivergence;
-    VecX rhs = m_curlZ.transpose() * rho.faces.cwiseProduct(state.u);
+
+    const SolidMotion solids = solidMotion(state, closedFaces);
+    const VecX solidFlux = m_curl * solids.psi;
+    const VecX coveredFlux = (1 - state.openFaceFractions.array()) * solids.faceVelocity.array();
+    const VecX targetFlux = state.openFaceFractions.cwiseProduct(state.u) + coveredFlux - solidFlux;
+    VecX rhs = m_curlZ.transpose() * faceWeights.cwiseProduct(targetFlux);
 
     if (state.psi.size() != grid.edgeCount()) state.psi = VecX::Zero(grid.edgeCount());
     VecX x = m_Z.transpose() * state.psi;
@@ -273,10 +279,11 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     const VecX liquidEdges = m_curlZ.transpose().cwiseAbs() * rho.faces.cwiseSign();
     for (Index unknown = 0; unknown < K.rows(); ++unknown)
         if (liquidEdges[unknown] == 0) x[unknown] = 0;
-    state.psi = m_Z * x;
-    const VecX flux = m_curlZ * x;
+    state.psi = m_Z * x + solids.psi;
+    const VecX flux = m_curl * state.psi;
     for (Index face = 0; face < grid.faceCount(); ++face)
-        state.u[face] = closedFaces[face] ? 0 : flux[face] / state.openFaceFractions[face];
+        state.u[face] = closedFaces[face] ? solids.faceVelocity[face]
+                                : (flux[face] - coveredFlux[face]) / state.openFaceFractions[face];
 
     const std::vector<bool> isSolid = state.solidMask();
     extrapolateVelocity(grid, state.liquidMask(isSolid), isSolid, state.u, m_extrapolationLayers);
