@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <Eigen/Geometry>
+
 #include "core/fluid_state.hpp"
 #include "core/grid/sampling.hpp"
 #include "core/operators/operators.hpp"
@@ -54,6 +56,27 @@ TEST(StreamFunction, NoVelocityThroughClosedFaces) {
     for (Index face = 0; face < state.grid.faceCount(); ++face)
         if (closed[face]) EXPECT_EQ(u[face], 0.0);
     EXPECT_GT(u.cwiseAbs().maxCoeff(), 0.0);
+}
+
+TEST(StreamFunction, CurlOfTheRigidStreamFunctionIsTheRigidVelocity) {
+    const MacGrid grid(Vec3i(5, 6, 7), 0.1, Vec3(-0.2, 0.3, 0.1));
+    const Vec3 centerOfMass(0.03, 0.62, 0.41);
+    const SparseMatrix C = curl(grid);
+
+    for (int motion = 0; motion < 6; ++motion) {
+        const Eigen::Matrix<Real, 6, 1> velocities = Eigen::Matrix<Real, 6, 1>::Unit(motion);
+        const Vec3 angular = velocities.head<3>();
+        const Vec3 linear = velocities.tail<3>();
+
+        const VecX psi = sampleAtEdges(grid, [&](const Vec3& p) -> Vec3 {
+            return rigidStreamFunction(p - centerOfMass) * velocities;
+        });
+        const VecX expected = sampleAtFaces(grid, [&](const Vec3& p) -> Vec3 {
+            return angular.cross(p - centerOfMass) + linear;
+        });
+
+        EXPECT_LT((C * psi - expected).cwiseAbs().maxCoeff(), 1e-12) << "motion " << motion;
+    }
 }
 
 }

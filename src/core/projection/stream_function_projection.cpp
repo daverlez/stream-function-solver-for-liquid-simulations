@@ -148,6 +148,18 @@ Densities liquidDensities(const FluidState& state) {
     return densities;
 }
 
+Eigen::Matrix<Real, 3, 6> rigidStreamFunction(const Vec3& relPosition) {
+    const Real x = relPosition.x();
+    const Real y = relPosition.y();
+    const Real z = relPosition.z();
+
+    Eigen::Matrix<Real, 3, 6> result;
+    result << -0.5 * (y*y + z*z), 0.0, 0.0, 0.0, 0.0, -y,
+              0.0, -0.5 * (z*z + x*x), 0.0, -z, 0.0, 0.0,
+              0.0, 0.0, -0.5 * (x*x + y*y), 0.0, -x, 0.0;
+    return result;
+}
+
 void StreamFunctionProjector::m_updateBasis(const MacGrid& grid,
                                            const std::vector<bool>& closedFaces) {
     m_closedFaces = closedFaces;

@@ -50,6 +50,16 @@ struct Densities {
 
 Densities liquidDensities(const FluidState& state);
 
+/*
+ * The stream function of a rigid motion (equation 14 in the paper, without the gradient of
+ * the scalar field), as a matrix. relPosition is the vector from the center of mass to the point
+ * (x_rel in the paper).
+ *
+ * Note: The u_c bloc has the opposite sign of the paper, whose version gives the velocity
+ * w x x_rel - u_c.
+ */
+Eigen::Matrix<Real, 3, 6> rigidStreamFunction(const Vec3& relPosition);
+
 class StreamFunctionProjector : public Projector {
 public:
     explicit StreamFunctionProjector(Real solverTolerance = 1e-6)
