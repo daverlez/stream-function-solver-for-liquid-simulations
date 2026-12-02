@@ -1,6 +1,7 @@
 add_library(sfs_core STATIC
     diagnostics.cpp
     fluid_state.cpp
+    rigid_body.cpp
     simulation.cpp
     stages.cpp
     visualization.cpp

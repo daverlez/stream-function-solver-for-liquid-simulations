@@ -1,8 +1,11 @@
 #pragma once
 
+#include <vector>
+
 #include "core/common/types.hpp"
 #include "core/grid/mac_grid.hpp"
 #include "core/particles/particles.hpp"
+#include "core/rigid_body.hpp"
 
 namespace sfs {
 
@@ -28,6 +31,7 @@ struct FluidState {
     VecX openFaceFractions;
     VecX psi;
     Particles particles;
+    std::vector<RigidBody> rigidBodies;
 
     void allocate(const MacGrid& newGrid);
 
