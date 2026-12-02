@@ -60,6 +60,20 @@ Densities liquidDensities(const FluidState& state);
  */
 Eigen::Matrix<Real, 3, 6> rigidStreamFunction(const Vec3& relPosition);
 
+/*
+ *  * faceVelocity      velocity of the body at the face whose center is inside a body
+ *                      or closer than 0.75h (constexpr in .cpp) to it; 0 on other faces.
+ *  * psi               rigid stream function of the body on the four edges around those of
+ *                      such faces, so that the curl of psi is faceVelocity there; 0 on other edges.
+ */
+struct SolidMotion {
+    VecX faceVelocity;
+    VecX psi;
+};
+
+SolidMotion solidMotion(const FluidState& state, const std::vector<bool>& closedFaces);
+
+
 class StreamFunctionProjector : public Projector {
 public:
     explicit StreamFunctionProjector(Real solverTolerance = 1e-6)

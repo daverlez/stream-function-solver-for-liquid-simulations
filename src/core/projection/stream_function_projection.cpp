@@ -17,6 +17,7 @@ namespace {
 constexpr Real minOpenFaceFraction = 0.01;
 constexpr Real minSurfaceFraction = 0.01;
 constexpr Real minLiquidFraction = 0.01;
+constexpr Real bodyReachInCells = 0.75;
 
 Real secondsSince(std::chrono::steady_clock::time_point start) {
     return std::chrono::duration<Real>(std::chrono::steady_clock::now() - start).count();
@@ -158,6 +159,49 @@ Eigen::Matrix<Real, 3, 6> rigidStreamFunction(const Vec3& relPosition) {
               0.0, -0.5 * (z*z + x*x), 0.0, -z, 0.0, 0.0,
               0.0, 0.0, -0.5 * (x*x + y*y), 0.0, -x, 0.0;
     return result;
+}
+
+SolidMotion solidMotion(const FluidState& state, const std::vector<bool>& closedFaces) {
+    const MacGrid& grid = state.grid;
+    SolidMotion motion{
+        VecX::Zero(grid.faceCount()), VecX::Zero(grid.edgeCount())};
+
+    for (const RigidBody& body : state.rigidBodies) {
+        Eigen::Matrix<Real, 6, 1> velocities;
+        velocities << body.angularVelocity, body.velocity;
+
+        const auto fixEdge = [&](int axis, const Vec3i& node) {
+            const Vec3 position = grid.edgePosition(axis, node[0], node[1], node[2]);
+            motion.psi[grid.edgeIndex(axis, node)] =
+                rigidStreamFunction(position - body.centerOfMass).row(axis).dot(velocities);
+        };
+
+        for (int axis = 0; axis < 3; ++axis) {
+            const int b = (axis + 1)%3;
+            const int c = (axis + 2)%3;
+            const Vec3i faceRes = grid.faceResolution(axis);
+
+            for (int k = 0; k < faceRes[2]; ++k)
+                for (int j = 0; j < faceRes[1]; ++j)
+                    for (int i = 0; i < faceRes[0]; ++i) {
+                        const Vec3 position = grid.facePosition(axis, i, j, k);
+                        if (body.signedDistance(position) > bodyReachInCells * grid.cellSize())
+                            continue;
+
+                        const Vec3i node(i, j, k);
+                        const Index faceIdx = grid.faceIndex(axis, node);
+                        motion.faceVelocity[faceIdx] = body.velocityAt(position)[axis];
+                        if (!closedFaces[faceIdx]) continue;
+
+                        fixEdge(b, node);
+                        fixEdge(b, node + Vec3i::Unit(c));
+                        fixEdge(c, node);
+                        fixEdge(c, node + Vec3i::Unit(b));
+                    }
+        }
+    }
+
+    return motion;
 }
 
 void StreamFunctionProjector::m_updateBasis(const MacGrid& grid,
