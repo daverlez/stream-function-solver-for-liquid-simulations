@@ -161,19 +161,31 @@ Eigen::Matrix<Real, 3, 6> rigidStreamFunction(const Vec3& relPosition) {
     return result;
 }
 
+VecX bodyVelocities(const FluidState& state) {
+    const Index bodies = std::ssize(state.rigidBodies);
+    VecX velocities(6 * bodies);
+    for (Index i = 0; i < bodies; ++i)
+        velocities.segment<6>(6 * i) << state.rigidBodies[i].angularVelocity,
+                                             state.rigidBodies[i].velocity;
+    return velocities;
+}
+
 SolidMotion solidMotion(const FluidState& state, const std::vector<bool>& closedFaces) {
     const MacGrid& grid = state.grid;
-    SolidMotion motion{
-        VecX::Zero(grid.faceCount()), VecX::Zero(grid.edgeCount())};
+    const Index bodies = std::ssize(state.rigidBodies);
+    std::vector<Eigen::Triplet<Real>> faceTriplets;
+    std::vector<Eigen::Triplet<Real>> edgeTriplets;
 
-    for (const RigidBody& body : state.rigidBodies) {
-        Eigen::Matrix<Real, 6, 1> velocities;
-        velocities << body.angularVelocity, body.velocity;
+    for (Index n = 0; n < bodies; ++n) {
+        const RigidBody& body = state.rigidBodies[n];
 
         const auto fixEdge = [&](int axis, const Vec3i& node) {
             const Vec3 position = grid.edgePosition(axis, node[0], node[1], node[2]);
-            motion.psi[grid.edgeIndex(axis, node)] =
-                rigidStreamFunction(position - body.centerOfMass).row(axis).dot(velocities);
+            const Eigen::Matrix<Real, 3, 6> matrix =
+                rigidStreamFunction(position - body.centerOfMass);
+            for (int column = 0; column < 6; ++column)
+                edgeTriplets.emplace_back(
+                    grid.edgeIndex(axis, node), 6 * n + column, matrix(axis, column));
         };
 
         for (int axis = 0; axis < 3; ++axis) {
@@ -190,7 +202,10 @@ SolidMotion solidMotion(const FluidState& state, const std::vector<bool>& closed
 
                         const Vec3i node(i, j, k);
                         const Index faceIdx = grid.faceIndex(axis, node);
-                        motion.faceVelocity[faceIdx] = body.velocityAt(position)[axis];
+                        const Vec3 relPosition = position - body.centerOfMass;
+                        faceTriplets.emplace_back(faceIdx, 6 * n + b, relPosition[c]);
+                        faceTriplets.emplace_back(faceIdx, 6 * n + c, -relPosition[b]);
+                        faceTriplets.emplace_back(faceIdx, 6 * n + 3 + axis, 1);
                         if (!closedFaces[faceIdx]) continue;
 
                         fixEdge(b, node);
@@ -201,6 +216,13 @@ SolidMotion solidMotion(const FluidState& state, const std::vector<bool>& closed
         }
     }
 
+    SolidMotion motion {
+        SparseMatrix(grid.faceCount(), 6 * bodies),
+        SparseMatrix(grid.edgeCount(), 6 * bodies)
+    };
+    const auto keepLast = [](Real, Real last) { return last; };
+    motion.faceVelocity.setFromTriplets(faceTriplets.begin(), faceTriplets.end(), keepLast);
+    motion.psi.setFromTriplets(edgeTriplets.begin(), edgeTriplets.end(), keepLast);
     return motion;
 }
 
@@ -236,8 +258,11 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
                      SparseMatrix(m_divergenceZ.transpose()) * weightedDivergence;
 
     const SolidMotion solids = solidMotion(state, closedFaces);
-    const VecX solidFlux = m_curl * solids.psi;
-    const VecX coveredFlux = (1 - state.openFaceFractions.array()) * solids.faceVelocity.array();
+    const VecX velocities = bodyVelocities(state);
+    const VecX faceVelocity = solids.faceVelocity * velocities;
+    const VecX solidPsi = solids.psi * velocities;
+    const VecX solidFlux = m_curl * solidPsi;
+    const VecX coveredFlux = (1 - state.openFaceFractions.array()) * faceVelocity.array();
     const VecX targetFlux = state.openFaceFractions.cwiseProduct(state.u) + coveredFlux - solidFlux;
     VecX rhs = m_curlZ.transpose() * faceWeights.cwiseProduct(targetFlux);
 
@@ -279,10 +304,10 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     const VecX liquidEdges = m_curlZ.transpose().cwiseAbs() * rho.faces.cwiseSign();
     for (Index unknown = 0; unknown < K.rows(); ++unknown)
         if (liquidEdges[unknown] == 0) x[unknown] = 0;
-    state.psi = m_Z * x + solids.psi;
+    state.psi = m_Z * x + solidPsi;
     const VecX flux = m_curl * state.psi;
     for (Index face = 0; face < grid.faceCount(); ++face)
-        state.u[face] = closedFaces[face] ? solids.faceVelocity[face]
+        state.u[face] = closedFaces[face] ? faceVelocity[face]
                                 : (flux[face] - coveredFlux[face]) / state.openFaceFractions[face];
 
     const std::vector<bool> isSolid = state.solidMask();

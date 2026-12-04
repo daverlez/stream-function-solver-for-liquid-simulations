@@ -103,7 +103,9 @@ TEST(StreamFunction, SolidMotionMovesTheFacesClosedByABodyAndNoOthers) {
     const RigidBody& ball = state.rigidBodies.front();
     const std::vector<bool> closed = closedFaceMask(state);
     const SolidMotion motion = solidMotion(state, closed);
-    const VecX curlOfPsi = curl(grid) * motion.psi;
+    const VecX velocities = bodyVelocities(state);
+    const VecX faceVelocity = motion.faceVelocity * velocities;
+    const VecX curlOfPsi = curl(grid) * motion.psi * velocities;
     const VecX bodyVelocity =
         sampleAtFaces(grid, [&](const Vec3& p) { return ball.velocityAt(p); });
     const VecX distance = sampleAtFaces(
@@ -115,7 +117,7 @@ TEST(StreamFunction, SolidMotionMovesTheFacesClosedByABodyAndNoOthers) {
         const bool ofTheBall = distance[face] < 2 * grid.cellSize();
         const Real expected = ofTheBall ? bodyVelocity[face] : 0;
         bodyFaces += ofTheBall;
-        EXPECT_NEAR(motion.faceVelocity[face], expected, 1e-12);
+        EXPECT_NEAR(faceVelocity[face], expected, 1e-12);
         EXPECT_NEAR(curlOfPsi[face], expected, 1e-12);
     }
     EXPECT_GT(bodyFaces, 0);
@@ -125,10 +127,11 @@ TEST(StreamFunction, SolidMotionLeavesTheUnknownEdgesAtZero) {
     const FluidState state = makeClosedBoxWithBall(16);
     const std::vector<bool> closed = closedFaceMask(state);
     const SolidMotion motion = solidMotion(state, closed);
-    const VecX psiOnUnknowns = streamFunctionBasis(state.grid, closed).transpose() * motion.psi;
+    const VecX psi = motion.psi * bodyVelocities(state);
+    const VecX psiOnUnknowns = streamFunctionBasis(state.grid, closed).transpose() * psi;
 
     EXPECT_EQ(psiOnUnknowns.cwiseAbs().maxCoeff(), 0.0);
-    EXPECT_GT(motion.psi.cwiseAbs().maxCoeff(), 0.0);
+    EXPECT_GT(psi.cwiseAbs().maxCoeff(), 0.0);
 }
 
 TEST(StreamFunction, SolidMotionCoversEveryPartlyCoveredFace) {
@@ -136,6 +139,7 @@ TEST(StreamFunction, SolidMotionCoversEveryPartlyCoveredFace) {
     const MacGrid& grid = state.grid;
     const RigidBody& ball = state.rigidBodies.front();
     const SolidMotion motion = solidMotion(state, closedFaceMask(state));
+    const VecX faceVelocity = motion.faceVelocity * bodyVelocities(state);
     const VecX bodyVelocity =
         sampleAtFaces(grid, [&](const Vec3& p) { return ball.velocityAt(p); });
     const VecX distance = sampleAtFaces(
@@ -145,7 +149,7 @@ TEST(StreamFunction, SolidMotionCoversEveryPartlyCoveredFace) {
     for (Index face = 0; face < grid.faceCount(); ++face) {
         if (state.openFaceFractions[face] == 1 || distance[face] > 2 * grid.cellSize()) continue;
         ++coveredFaces;
-        EXPECT_NEAR(motion.faceVelocity[face], bodyVelocity[face], 1e-12);
+        EXPECT_NEAR(faceVelocity[face], bodyVelocity[face], 1e-12);
     }
     EXPECT_GT(coveredFaces, 0);
 }

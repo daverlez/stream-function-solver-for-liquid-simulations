@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace sfs {
 
@@ -13,9 +14,11 @@ VecX cellDivergence(const FluidState& state) {
     VecX div(grid.cellCount());
     VecX flux = state.openFaceFractions.cwiseProduct(state.u);
 
-    if (!state.rigidBodies.empty())
-        flux.array() += (1 - state.openFaceFractions.array()) *
-            solidMotion(state, closedFaceMask(state)).faceVelocity.array();
+    if (!state.rigidBodies.empty()) {
+        const SolidMotion solids = solidMotion(state, closedFaceMask(state));
+        const VecX faceVelocity = solids.faceVelocity * bodyVelocities(state);
+        flux.array() += (1 - state.openFaceFractions.array()) * faceVelocity.array();
+    }
 
     for (int k = 0; k < res[2]; ++k)
         for (int j = 0; j < res[1]; ++j)
