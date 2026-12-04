@@ -11,6 +11,7 @@ add_executable(sfs_tests
     core/test_ply.cpp
     core/test_pressure_projector.cpp
     core/test_recording.cpp
+    core/test_rigid_body.cpp
     core/test_sampling.cpp
     core/test_scene.cpp
     core/test_simulation.cpp

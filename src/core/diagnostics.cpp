@@ -1,7 +1,9 @@
+#include "core/diagnostics.hpp"
+#include "core/projection/stream_function_projector.hpp"
+
 #include <algorithm>
 #include <cmath>
-
-#include "core/diagnostics.hpp"
+#include <iterator>
 
 namespace sfs {
 
@@ -10,6 +12,13 @@ VecX cellDivergence(const FluidState& state) {
     const Vec3i& res = grid.resolution();
     const Real invH = 1 / grid.cellSize();
     VecX div(grid.cellCount());
+    VecX flux = state.openFaceFractions.cwiseProduct(state.u);
+
+    if (!state.rigidBodies.empty()) {
+        const SolidMotion solids = solidMotion(state, closedFaceMask(state));
+        const VecX faceVelocity = solids.faceVelocity * bodyVelocities(state);
+        flux.array() += (1 - state.openFaceFractions.array()) * faceVelocity.array();
+    }
 
     for (int k = 0; k < res[2]; ++k)
         for (int j = 0; j < res[1]; ++j)
@@ -19,8 +28,7 @@ VecX cellDivergence(const FluidState& state) {
                 for (int axis = 0; axis < 3; ++axis) {
                     const Index low = grid.faceIndex(axis, c);
                     const Index high = grid.faceIndex(axis, c + Vec3i::Unit(axis));
-                    outflow += state.openFaceFractions[high] * state.u[high] -
-                               state.openFaceFractions[low] * state.u[low];
+                    outflow += flux[high] - flux[low];
                 }
                 div[grid.cellIndex(c)] = outflow * invH;
             }

@@ -50,6 +50,41 @@ struct Densities {
 
 Densities liquidDensities(const FluidState& state);
 
+/*
+ * The stream function of a rigid motion (equation 14 in the paper, without the gradient of
+ * the scalar field), as a matrix. relPosition is the vector from the center of mass to the point
+ * (x_rel in the paper).
+ *
+ * Note: The u_c bloc has the opposite sign of the paper, whose version gives the velocity
+ * w x x_rel - u_c.
+ */
+Eigen::Matrix<Real, 3, 6> rigidStreamFunction(const Vec3& relPosition);
+
+/*
+ * How the bodies move the faces and edges they cover, as matrices to multiply by bodyVelocities:
+ *  * faceVelocity      velocity of the body at the face whose center is inside a body
+ *                      or closer than 0.75h (constexpr in .cpp) to it; 0 on other faces.
+ *  * psi               rigid stream function of the body on the four edges around those of
+ *                      such faces, so that the curl of psi is faceVelocity there; 0 on other edges.
+ */
+struct SolidMotion {
+    SparseMatrix faceVelocity;
+    SparseMatrix psi;
+};
+
+/*
+ * The velocities of all the bodies of the state, one after the other: (w, u_c) of each body.
+ */
+VecX bodyVelocities(const FluidState& state);
+
+/*
+ * Inverse of bodyVelocities: writes (w, u_c) of each body back into the state.
+ */
+void setBodyVelocities(FluidState& state, const VecX& velocities);
+
+SolidMotion solidMotion(const FluidState& state, const std::vector<bool>& closedFaces);
+
+
 class StreamFunctionProjector : public Projector {
 public:
     explicit StreamFunctionProjector(Real solverTolerance = 1e-6)
@@ -57,35 +92,32 @@ public:
 
     /*
      * Projection with a stream function: solves for psi on the edges and sets u = curl psi, which
-     * is divergence free in every liquid cell, regardless of the accuracy of the solve.
+     * is divergence free in every liquid cell, regardless of the accuracy of the solve. The free
+     * rigid bodies are solved for in the same system (Section 4.3 from the paper).
      *
-     * psi = Z x minimizes the kinetic energy of u* - curl psi, with the divergence of psi as a
-     * regularizer (equations 9-12 from the paper):
+     * The unknowns are x, psi on the free edges, and dy, the change of the velocities y = (w, uc)
+     * of the free bodies; psi = Z x + B y. They minimize the kinetic energy of the liquid and of
+     * the bodies, with the divergence of psi as a regularizer (equations 9-12 from the paper):
      *
-     *          (Z^T C^T [rho / A] C Z + Z^T D^T [rho W] D Z) x = Z^T C^T [rho] u*
+     *          [ K              (C Z)^T R G ] [ x  ]   [ (C Z)^T R t ]
+     *          [ G^T R (C Z)    G^T R G + M ] [ dy ] = [ G^T R t     ]
      *
      *  - C, D          curl and edge-to-node divergence
-     *  - rho           face and node densities (liquidDensities)
-     *  - A             open fraction of each face
-     *  - W             1 on nodes whose edges are all unknowns, 0 next to solids, where the
-     *                  regularizer is dropped (as in the paper)
+     *  - rho, A        face and node densities (liquidDensities), open fraction of each face
+     *  - R             rho / A on the open faces, 0 on the closed ones
+     *  - K             (C Z)^T R (C Z) + (D Z)^T [rho W] (D Z), with W 1 on nodes whose edges are
+     *                  all unknowns and 0 next to solids, where the regularizer is dropped
+     *  - B, V          psi and face velocities of the bodies per unit of y (solidMotion)
+     *  - G             C B - (1 - A) V for the free bodies: the flux their velocities move
+     *  - t             A u* - (C B - (1 - A) V) y, with y before the projection
+     *  - M             density of each free body times V^T V over the faces it covers (all of a
+     *                  closed face, 1 - A of an open one): a body as dense as the liquid stays put
      *
-     * Z, C Z, D Z and W only depend on the solids: as in Algorithm 1 from the paper, they are
-     * computed on the first call and again only when the closed faces change.
+     * Scripted bodies keep their velocities. Afterwards, u = (C psi - (1 - A) V y) / A on open
+     * faces and V y on closed ones.
      *
-     * Eigen's conjugate gradient with a MIC(0) preconditioner solves for the change of psi from
-     * the previous step (equation 19 from the paper), so its stopping test ||r|| < tol ||b||
-     * becomes the one of the paper, ||r|| / ||r0|| < solverTolerance. The paper uses 1e-4; here it
-     * makes the dam break unstable (with semi-Lagrangian advection), so the default is 1e-6.
-     * Unknowns in the air have a zero row and are left out of the solve. Afterwards, psi is reset
-     * to 0 on every edge that does not border a face with liquid: it only moves air, whose
-     * velocities are extrapolated anyway, and only the regularizer holds it. Through the warm
-     * start it would otherwise grow without bound and, once the liquid reaches it, make ||r0||
-     * so large that the relative tolerance leaves errors of several percent.
-     *
-     * psi is kept in state.psi, so that it is recorded with the other fields. On open faces,
-     * u = (C psi) / A. Faces not touching any liquid cell then get velocities
-     * extrapolated from the liquid, as in the pressure projector (Section 5.3 from the paper).
+     * Z, C Z, D Z and W only depend on the solids: they are computed on the first call and again
+     * only when the closed faces change.
      */
     ProjectionStats project(FluidState& state, Real dt) override;
 
@@ -98,6 +130,7 @@ private:
     Real m_solverTolerance;
     std::vector<bool> m_closedFaces;
     SparseMatrix m_Z;
+    SparseMatrix m_curl;
     SparseMatrix m_curlZ;
     SparseMatrix m_divergenceZ;
     VecX m_regularizerWeights;
