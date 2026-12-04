@@ -77,6 +77,11 @@ struct SolidMotion {
  */
 VecX bodyVelocities(const FluidState& state);
 
+/*
+ * Inverse of bodyVelocities: writes (w, u_c) of each body back into the state.
+ */
+void setBodyVelocities(FluidState& state, const VecX& velocities);
+
 SolidMotion solidMotion(const FluidState& state, const std::vector<bool>& closedFaces);
 
 
@@ -87,24 +92,32 @@ public:
 
     /*
      * Projection with a stream function: solves for psi on the edges and sets u = curl psi, which
-     * is divergence free in every liquid cell, regardless of the accuracy of the solve.
+     * is divergence free in every liquid cell, regardless of the accuracy of the solve. The free
+     * rigid bodies are solved for in the same system (Section 4.3 from the paper).
      *
-     * psi = Z x minimizes the kinetic energy of u* - curl psi, with the divergence of psi as a
-     * regularizer (equations 9-12 from the paper):
+     * The unknowns are x, psi on the free edges, and dy, the change of the velocities y = (w, uc)
+     * of the free bodies; psi = Z x + B y. They minimize the kinetic energy of the liquid and of
+     * the bodies, with the divergence of psi as a regularizer (equations 9-12 from the paper):
      *
-     *          (Z^T C^T [rho / A] C Z + Z^T D^T [rho W] D Z) x
-     *                      = Z^T C^T [rho / A] (A u* + (1 - A) v - C psi_s)
+     *          [ K              (C Z)^T R G ] [ x  ]   [ (C Z)^T R t ]
+     *          [ G^T R (C Z)    G^T R G + M ] [ dy ] = [ G^T R t     ]
      *
      *  - C, D          curl and edge-to-node divergence
-     *  - rho           face and node densities (liquidDensities)
-     *  - A             open fraction of each face
-     *  - W             1 on nodes whose edges are all unknowns, 0 next to solids, where the
-     *                  regularizer is dropped (as in the paper)
-     *  - v             velocity from solid motion
-     *  - psi_s         psi from solid motion; psi = Z x + psi_s
+     *  - rho, A        face and node densities (liquidDensities), open fraction of each face
+     *  - R             rho / A on the open faces, 0 on the closed ones
+     *  - K             (C Z)^T R (C Z) + (D Z)^T [rho W] (D Z), with W 1 on nodes whose edges are
+     *                  all unknowns and 0 next to solids, where the regularizer is dropped
+     *  - B, V          psi and face velocities of the bodies per unit of y (solidMotion)
+     *  - G             C B - (1 - A) V for the free bodies: the flux their velocities move
+     *  - t             A u* - (C B - (1 - A) V) y, with y before the projection
+     *  - M             density of each free body times V^T V over the faces it covers (all of a
+     *                  closed face, 1 - A of an open one): a body as dense as the liquid stays put
      *
-     * Z, C Z, D Z and W only depend on the solids: as in Algorithm 1 from the paper, they are
-     * computed on the first call and again only when the closed faces change.
+     * Scripted bodies keep their velocities. Afterwards, u = (C psi - (1 - A) V y) / A on open
+     * faces and V y on closed ones.
+     *
+     * Z, C Z, D Z and W only depend on the solids: they are computed on the first call and again
+     * only when the closed faces change.
      */
     ProjectionStats project(FluidState& state, Real dt) override;
 

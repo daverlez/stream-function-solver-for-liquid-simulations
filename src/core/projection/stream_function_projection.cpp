@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <chrono>
 #include <iostream>
+#include <cmath>
+#include <iterator>
 
 #include <Eigen/IterativeLinearSolvers>
 
@@ -54,6 +56,54 @@ VecX regularizerWeights(const MacGrid& grid, const SparseMatrix& Z) {
     }
 
     return weights;
+}
+
+SparseMatrix freeVelocities(const std::vector<RigidBody>& bodies) {
+    std::vector<Eigen::Triplet<Real>> triplets;
+    Index column = 0;
+    for (Index i = 0; i < std::ssize(bodies); ++i)
+        if (!bodies[i].scripted)
+            for (int j = 0; j < 6; ++j) triplets.emplace_back(6 * i + j, column++, 1.0);
+    SparseMatrix results(6 * std::ssize(bodies), column);
+    results.setFromTriplets(triplets.begin(), triplets.end());
+    return results;
+}
+
+SparseMatrix bodyMass(const FluidState& state, const SparseMatrix& faceVelocity,
+                        const std::vector<bool>& closedFaces) {
+    VecX covered(state.grid.faceCount());
+    for (Index face = 0; face < state.grid.faceCount(); ++face)
+        covered[face] = closedFaces[face] ? 1 : 1 - state.openFaceFractions[face];
+
+    VecX sqrtDensity(6 * std::ssize(state.rigidBodies));
+    for (Index n = 0; n < std::ssize(state.rigidBodies); ++n)
+        sqrtDensity.segment<6>(6 * n).setConstant(std::sqrt(state.rigidBodies[n].density));
+
+    const SparseMatrix scaled = faceVelocity * sqrtDensity.asDiagonal();
+    return SparseMatrix(scaled.transpose()) * (covered.asDiagonal() * scaled);
+}
+
+SparseMatrix withBodies(const SparseMatrix& K, const SparseMatrix& coupling,
+                        const SparseMatrix& bodies) {
+    const Index edges = K.rows();
+    std::vector<Eigen::Triplet<Real>> triplets;
+    triplets.reserve(K.nonZeros() + 2 * coupling.nonZeros() + bodies.nonZeros());
+
+    for (Index column = 0; column < K.outerSize(); ++column)
+        for (SparseMatrix::InnerIterator it(K, column); it; ++it)
+            triplets.emplace_back(it.row(), it.col(), it.value());
+    for (Index column = 0; column < coupling.outerSize(); ++column)
+        for (SparseMatrix::InnerIterator it(coupling, column); it; ++it) {
+            triplets.emplace_back(it.row(), edges + it.col(), it.value());
+            triplets.emplace_back(edges + it.col(), it.row(), it.value());
+        }
+    for (Index column = 0; column < bodies.outerSize(); ++column)
+        for (SparseMatrix::InnerIterator it(bodies, column); it; ++it)
+            triplets.emplace_back(edges + it.row(), edges + it.col(), it.value());
+
+    SparseMatrix result(edges + bodies.rows(), edges + bodies.cols());
+    result.setFromTriplets(triplets.begin(), triplets.end());
+    return result;
 }
 }
 
@@ -170,6 +220,13 @@ VecX bodyVelocities(const FluidState& state) {
     return velocities;
 }
 
+void setBodyVelocities(FluidState& state, const VecX& velocities) {
+    for (Index n = 0; n < std::ssize(state.rigidBodies); ++n) {
+        state.rigidBodies[n].angularVelocity = velocities.segment<3>(6 * n);
+        state.rigidBodies[n].velocity = velocities.segment<3>(6 * n + 3);
+    }
+}
+
 SolidMotion solidMotion(const FluidState& state, const std::vector<bool>& closedFaces) {
     const MacGrid& grid = state.grid;
     const Index bodies = std::ssize(state.rigidBodies);
@@ -257,13 +314,13 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     SparseMatrix K = SparseMatrix(m_curlZ.transpose()) * weightedCurl +
                      SparseMatrix(m_divergenceZ.transpose()) * weightedDivergence;
 
+    const VecX& open = state.openFaceFractions;
+    const VecX covered = VecX::Ones(grid.faceCount()) - open;
     const SolidMotion solids = solidMotion(state, closedFaces);
-    const VecX velocities = bodyVelocities(state);
-    const VecX faceVelocity = solids.faceVelocity * velocities;
-    const VecX solidPsi = solids.psi * velocities;
-    const VecX solidFlux = m_curl * solidPsi;
-    const VecX coveredFlux = (1 - state.openFaceFractions.array()) * faceVelocity.array();
-    const VecX targetFlux = state.openFaceFractions.cwiseProduct(state.u) + coveredFlux - solidFlux;
+    const SparseMatrix bodyFlux =
+        m_curl * solids.psi - SparseMatrix(covered.asDiagonal() * solids.faceVelocity);
+    VecX velocities = bodyVelocities(state);
+    const VecX targetFlux = open.cwiseProduct(state.u) - bodyFlux * velocities;
     VecX rhs = m_curlZ.transpose() * faceWeights.cwiseProduct(targetFlux);
 
     if (state.psi.size() != grid.edgeCount()) state.psi = VecX::Zero(grid.edgeCount());
@@ -279,6 +336,19 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     SparseMatrix identityInAir(K.rows(), K.cols());
     identityInAir.setFromTriplets(keepPrevious.begin(), keepPrevious.end());
     K += identityInAir;
+
+    const Index edgeUnknowns = K.rows();
+    const SparseMatrix free = freeVelocities(state.rigidBodies);
+    const SparseMatrix freeFlux = bodyFlux * free;
+    const SparseMatrix weightedFreeFlux = faceWeights.asDiagonal() * freeFlux;
+    const SparseMatrix freeMass =
+        SparseMatrix(free.transpose()) * bodyMass(state, solids.faceVelocity, closedFaces) * free;
+    K = withBodies(K, SparseMatrix(m_curlZ.transpose()) * weightedFreeFlux,
+                    SparseMatrix(freeFlux.transpose()) * weightedFreeFlux + freeMass);
+    rhs.conservativeResize(K.rows());
+    rhs.tail(free.cols()) = freeFlux.transpose() * faceWeights.cwiseProduct(targetFlux);
+    x.conservativeResize(K.rows());
+    x.tail(free.cols()).setZero();
 
     ProjectionStats stats;
     stats.unknowns = K.rows() - static_cast<Index>(keepPrevious.size());
@@ -302,13 +372,17 @@ ProjectionStats StreamFunctionProjector::project(FluidState& state, Real /*dt*/)
     stats.residual = rhsNorm > 0 ? (K * x - rhs).norm() / rhsNorm : Real{0};
 
     const VecX liquidEdges = m_curlZ.transpose().cwiseAbs() * rho.faces.cwiseSign();
-    for (Index unknown = 0; unknown < K.rows(); ++unknown)
+    for (Index unknown = 0; unknown < edgeUnknowns; ++unknown)
         if (liquidEdges[unknown] == 0) x[unknown] = 0;
-    state.psi = m_Z * x + solidPsi;
+    velocities += free * x.tail(free.cols());
+    setBodyVelocities(state, velocities);
+
+    const VecX faceVelocity = solids.faceVelocity * velocities;
+    state.psi = m_Z * x.head(edgeUnknowns) + solids.psi * velocities;
     const VecX flux = m_curl * state.psi;
     for (Index face = 0; face < grid.faceCount(); ++face)
         state.u[face] = closedFaces[face] ? faceVelocity[face]
-                                : (flux[face] - coveredFlux[face]) / state.openFaceFractions[face];
+            : (flux[face] - covered[face] * faceVelocity[face]) / open[face];
 
     const std::vector<bool> isSolid = state.solidMask();
     extrapolateVelocity(grid, state.liquidMask(isSolid), isSolid, state.u, m_extrapolationLayers);

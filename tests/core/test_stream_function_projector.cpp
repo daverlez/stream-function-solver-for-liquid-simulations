@@ -86,6 +86,7 @@ FluidState makeClosedBoxWithBall(int resolution) {
     RigidBody ball;
     ball.shape = [](const Vec3& p) { return p.norm() - 0.2; };
     ball.centerOfMass = Vec3(0.51, 0.48, 0.53);
+    ball.scripted = true;
     ball.velocity = Vec3(0.3, 1, -0.2);
     ball.angularVelocity = Vec3(0.5, 2, -1);
     state.rigidBodies.push_back(ball);
@@ -243,6 +244,78 @@ TEST(StreamFunction, SpinningBallBarelyMovesTheLiquid) {
     const Real displaced = 4.0 / 3.0 * std::numbers::pi * 0.2 * 0.2 * 0.2;
     const Real ballOfLiquid = 0.4 * displaced * 0.2 * 0.2 * Vec3(0.5, 5, 1).squaredNorm() / 2;
     EXPECT_LT(liquidEnergy(state) / ballOfLiquid, 0.02);
+}
+
+constexpr Real gravityStep = 9.81 * 0.01;
+
+FluidState makeFullBoxWithFreeBall(int resolution, Real density) {
+    FluidState state = makeFullBoxWithBall(resolution, Vec3(0, -gravityStep, 0), Vec3::Zero());
+    state.rigidBodies.front().scripted = false;
+    state.rigidBodies.front().density = density;
+    state.u.segment(state.grid.faceOffset(1), state.grid.faceCount(1)).setConstant(-gravityStep);
+    return state;
+}
+
+Real accelerationAfterOneStep(int resolution, Real density) {
+    FluidState state = makeFullBoxWithFreeBall(resolution, density);
+    StreamFunctionProjector().project(state, 0.01);
+    return state.rigidBodies.front().velocity.y() / gravityStep;
+}
+
+TEST(StreamFunction, SubmergedBallAsDenseAsTheLiquidStaysPut) {
+    FluidState state = makeFullBoxWithFreeBall(16, 1);
+    StreamFunctionProjector().project(state, 0.01);
+
+    const RigidBody& ball = state.rigidBodies.front();
+    EXPECT_LT(ball.velocity.norm(), 1e-4 * gravityStep);
+    EXPECT_LT(ball.angularVelocity.norm(), 1e-4 * gravityStep);
+    EXPECT_LT(maxLiquidDivergence(state), 1e-10);
+}
+
+TEST(StreamFunction, SubmergedLightBallRisesAndHeavyBallSinks) {
+    const Real light = accelerationAfterOneStep(16, 0.5);
+    const Real heavy = accelerationAfterOneStep(16, 3);
+
+    EXPECT_GT(light, 0.4);
+    EXPECT_LT(light, 0.55);
+    EXPECT_GT(heavy, -0.6);
+    EXPECT_LT(heavy, -0.5);
+}
+
+TEST(StreamFunction, ScriptedBallKeepsItsVelocityAndFreeBallIsPushed) {
+    FluidState state = makeClosedBox(24);
+    state.liquidPhi.setConstant(-1);
+    RigidBody ball;
+    ball.shape = [](const Vec3& p) { return p.norm() - 0.12; };
+    ball.centerOfMass = Vec3(0.3, 0.5, 0.5);
+    ball.velocity = Vec3(1, 0, 0);
+    ball.scripted = true;
+    state.rigidBodies.push_back(ball);
+    ball.centerOfMass = Vec3(0.7, 0.5, 0.5);
+    ball.velocity = Vec3::Zero();
+    ball.scripted = false;
+    state.rigidBodies.push_back(ball);
+    for (const RigidBody& body : state.rigidBodies)
+        state.solidPhi = state.solidPhi.cwiseMin(sampleAtNodes(
+            state.grid, [&](const Vec3& p) { return body.signedDistance(p); }));
+    state.openFaceFractions = computeOpenFaceFractions(state.grid, state.solidPhi);
+    StreamFunctionProjector().project(state, 0.01);
+
+    EXPECT_EQ(state.rigidBodies[0].velocity, Vec3(1, 0, 0));
+    EXPECT_EQ(state.rigidBodies[0].angularVelocity, Vec3::Zero());
+    EXPECT_GT(state.rigidBodies[1].velocity.x(), 0.01);
+    EXPECT_LT(maxLiquidDivergence(state), 1e-10);
+}
+
+TEST(StreamFunction, FreeBallInTheAirKeepsItsVelocity) {
+    FluidState state = makeFullBoxWithFreeBall(16, 0.5);
+    state.liquidPhi = sampleAtCells(state.grid, [](const Vec3& p) { return p.y() - 0.15; });
+    state.rigidBodies.front().velocity = Vec3(0.2, -0.5, 0.1);
+    state.rigidBodies.front().angularVelocity = Vec3(1, 0, 2);
+    StreamFunctionProjector().project(state, 0.01);
+
+    EXPECT_LT((state.rigidBodies.front().velocity - Vec3(0.2, -0.5, 0.1)).norm(), 1e-12);
+    EXPECT_LT((state.rigidBodies.front().angularVelocity - Vec3(1, 0, 2)).norm(), 1e-12);
 }
 
 }
