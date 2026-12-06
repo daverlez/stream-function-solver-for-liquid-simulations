@@ -1,9 +1,8 @@
 #pragma once
 #include <vector>
 
-#include <__filesystem/filesystem_error.h>
 #include <core/common/types.hpp>
-
+#include <filesystem>
 #include "core/grid/mac_grid.hpp"
 #include "core/surface/surface_mesh.hpp"
 
@@ -14,7 +13,7 @@ struct PreparedMesh {
     Real radius = 0;
 };
 
-TriangleMesh readObj(std::filesystem::path& path);
+TriangleMesh readObj(const std::filesystem::path& path);
 PreparedMesh prepareMesh(TriangleMesh mesh, Real size);
 std::vector<Vec3> contactPoints(const TriangleMesh& mesh, int maxPoints = 256);
 

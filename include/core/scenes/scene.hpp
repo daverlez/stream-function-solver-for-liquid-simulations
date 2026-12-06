@@ -6,6 +6,7 @@
 #include <core/common/types.hpp>
 #include "core/grid/mac_grid.hpp"
 #include <core/rigid_body.hpp>
+#include <filesystem>
 
 namespace sfs {
 
@@ -33,8 +34,23 @@ struct Scene {
 };
 
 enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass, ObliqueDam, Paddle,
-                       BoxDrop };
+                       BoxDrop, Couch };
 
+enum class ObjKind{Body, Obstacle};
+
+struct ObjSolid {
+    std::filesystem::path file;
+    ObjKind kind = ObjKind::Body;
+
+    Real size = 0.2;
+    Vec3 position = Vec3{0.5, 0.5, 0.5};
+    Vec3 velocity = Vec3::Zero();
+    Vec3 angularVelocity = Vec3::Zero();
+    Eigen::Matrix<Real, 3, 3> rotation = Eigen::Matrix<Real, 3, 3>::Identity();
+    Real density = 1;
+    bool scripted = false;
+};
+void addObj(Scene& scene, const ObjSolid& solid);
 /*
  * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive
  * outside.
@@ -85,6 +101,10 @@ enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass
  * tilted, falls from above onto a pool, splashes and ends up floating.
  */
 [[nodiscard]] Scene makeBoxDropScene(int resolution = 32);
+
+
+[[nodiscard]] Scene makeCouchScene(int resolution = 32);
+
 
 /*
  * Makes the scene of the given type

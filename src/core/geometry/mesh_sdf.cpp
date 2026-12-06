@@ -8,6 +8,7 @@
 #include <igl/centroid.h>
 #include <igl/readOBJ.h>
 #include <igl/signed_distance.h>
+#include <core/geometry/mesh_sdf.hpp>
 
 namespace sfs::geometry {
 namespace {
@@ -28,7 +29,7 @@ Eigen::Matrix<int, Eigen::Dynamic, 3> buildFaceMatrix(const std::vector<Vec3i>& 
     return matrix;
 }
 }
-TriangleMesh readObj(std::filesystem::path& path) {
+TriangleMesh readObj(const std::filesystem::path& path) {
     std::vector<std::vector<Real>> V;
     std::vector<std::vector<int>> F;
     if (!igl::readOBJ(path.string(), V, F) || V.empty() || F.empty())
@@ -87,7 +88,7 @@ std::vector<Vec3> contactPoints(const TriangleMesh& mesh, int maxPoints) {
     const int stride = std::max((count + limit - 1) / limit, 1);
 
     std::vector<Vec3> points;
-    for (size_t i{}; i < count; i += stride)
+    for (int i{}; i < count; i += stride)
         points.push_back(mesh.vertices[i]);
     return points;
 }

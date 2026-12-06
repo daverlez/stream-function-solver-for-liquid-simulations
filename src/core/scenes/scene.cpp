@@ -6,7 +6,9 @@
 
 #include <Eigen/Geometry>
 
-#include "core/common/types.hpp"
+#include <core/common/types.hpp>
+#include <core/geometry/mesh_sdf.hpp>
+#include <memory>
 
 namespace sfs {
 namespace {
@@ -28,6 +30,37 @@ Real poolSignedDistance(const Vec3& p, Real depth) {
     return boxSignedDistance(p, Vec3::Constant(-1), Vec3(2, depth, 2));
 }
 
+}
+
+void addObj(Scene& scene, const ObjSolid& solid) {
+    const geometry::PreparedMesh prepared = geometry::prepareMesh(
+            geometry::readObj(std::filesystem::path("output/meshes") / solid.file), solid.size);
+
+    const auto sdf = std::make_shared<const geometry::MeshSdf>(prepared.mesh, scene.cellSize / 2);
+
+    if (solid.kind == ObjKind::Obstacle) {
+        scene.solid = [previous = scene.solid, sdf, position = solid.position,
+                       rotation = solid.rotation](const Vec3& p) {
+            return std::min(previous(p), (*sdf)(rotation.transpose() * (p - position)));
+        };
+        return;
+    }
+
+    RigidBody body;
+    body.shape = [sdf](const Vec3& p) {
+        return (*sdf)(p);
+    };
+
+    body.radius = prepared.radius;
+    body.contactPoints = geometry::contactPoints(prepared.mesh);
+    body.density = solid.density;
+    body.scripted = solid.scripted;
+    body.centerOfMass = solid.position;
+    body.rotation = solid.rotation;
+    body.velocity = solid.velocity;
+    body.angularVelocity = solid.angularVelocity;
+
+    scene.bodies.push_back(body);
 }
 
 Real boxSignedDistance(const Vec3& p, const Vec3& lo, const Vec3& hi) {
@@ -211,6 +244,14 @@ Scene makeBoxDropScene(int resolution) {
     return scene;
 }
 
+Scene makeCouchScene(int resolution) {
+    Scene scene = makeClosedUnitCube("Couch", resolution);
+    scene.liquid = [](const Vec3& p) { return poolSignedDistance(p, 0.4); };
+    addObj(scene, {.file = "couch.obj", .size = 0.4,
+                   .position = Vec3(0.5, 0.75, 0.5), .density = 0.6});
+    return scene;
+}
+
 Scene makeScene(SceneType type, int resolution) {
     switch (type) {
         case SceneType::DamBreak:
@@ -229,6 +270,8 @@ Scene makeScene(SceneType type, int resolution) {
             return makePaddleScene(resolution);
         case SceneType::BoxDrop:
             return makeBoxDropScene(resolution);
+        case SceneType::Couch:
+            return makeCouchScene(resolution);
     }
     return makeDamBreakScene(resolution);
 }
