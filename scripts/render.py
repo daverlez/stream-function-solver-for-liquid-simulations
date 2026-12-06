@@ -307,12 +307,20 @@ def main():
 
     container_material = make_cutaway(
         make_material("Container", CONTAINER_COLOR, CONTAINER_ROUGHNESS))
-    container = import_mesh(args.meshes / manifest["solid"], "Container", container_material)
-    if container:
-        container.visible_shadow = False
-        container.visible_diffuse = False
-        container.visible_glossy = False
-        container.visible_transmission = False
+
+    def import_container(path):
+        container = import_mesh(path, "Container", container_material)
+        if container:
+            container.visible_shadow = False
+            container.visible_diffuse = False
+            container.visible_glossy = False
+            container.visible_transmission = False
+        return container
+
+    solid_pattern = manifest.get("solidPattern")
+    if not solid_pattern:
+        import_container(args.meshes / manifest["solid"])
+
     liquid_material = make_material("Liquid", LIQUID_COLOR, LIQUID_ROUGHNESS)
     particle_nodes = None
     if args.view != "surface":
@@ -321,6 +329,8 @@ def main():
 
     for frame in range(first, last + 1):
         shown = []
+        if solid_pattern:
+            shown.append(import_container(args.meshes / (solid_pattern % frame)))
         if args.view != "particles":
             liquid_path = args.meshes / (manifest["liquidPattern"] % frame)
             shown.append(import_mesh(liquid_path, "Liquid", liquid_material, split_x))

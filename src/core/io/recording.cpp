@@ -307,6 +307,8 @@ RecordingReader::RecordingReader(std::filesystem::path directory)
         const Real second = readFrame(framePath(m_directory, 1)).time;
         if (second > first) m_framesPerSecond = 1 / (second - first);
     }
+
+    m_movingObjects = readFrame(framePath(m_directory, 0)).find("solidPhi") != nullptr;
 }
 
 Real RecordingReader::load(Index frame, FluidState& state) const {
