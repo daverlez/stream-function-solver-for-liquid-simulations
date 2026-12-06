@@ -4,6 +4,8 @@
 #include <cmath>
 #include <numbers>
 
+#include <Eigen/Geometry>
+
 #include "core/common/types.hpp"
 
 namespace sfs {
@@ -161,6 +163,54 @@ Scene makeObliqueDamScene(int resolution, Real angleDegrees) {
     return scene;
 }
 
+Scene makePaddleScene(int resolution) {
+    Scene scene = makeClosedUnitCube("Paddle", resolution);
+    scene.liquid = [](const Vec3& p) {
+        return poolSignedDistance(p, 0.5);
+    };
+
+    const Vec3 half(0.05, 0.3, 0.15);
+    RigidBody paddle;
+    paddle.shape = [half](const Vec3& p) {
+        return boxSignedDistance(p, -half, half);
+    };
+    paddle.radius = half.norm();
+    paddle.scripted = true;
+    paddle.velocity = Vec3(0.4, 0, 0);
+    paddle.centerOfMass = Vec3(0.25, 0.45, 0.5);
+    
+
+    // The 8 corners of the box, in the body frame: used for wall contact
+    for (int c = 0; c < 8; ++c)
+        paddle.contactPoints.push_back(Vec3(c & 1 ? half.x() : -half.x(),
+                                            c & 2 ? half.y() : -half.y(),
+                                            c & 4 ? half.z() : -half.z()));
+
+    scene.bodies.push_back(paddle);
+    return scene;
+}
+
+Scene makeBoxDropScene(int resolution) {
+    Scene scene = makeClosedUnitCube("Box drop", resolution);
+    scene.liquid = [](const Vec3& p) { return poolSignedDistance(p, 0.5); };
+
+    const Vec3 half(0.1, 0.06, 0.1);
+    RigidBody box;
+    box.shape = [half](const Vec3& p) { return boxSignedDistance(p, -half, half); };
+    box.radius = half.norm();
+    box.density = 0.5;
+    box.scripted = false;
+    box.centerOfMass = Vec3(0.5, 0.8, 0.5);
+    box.rotation = Eigen::AngleAxis<Real>(0.15, Vec3::UnitZ()).toRotationMatrix();
+    for (int c = 0; c < 8; ++c)
+        box.contactPoints.push_back(Vec3(c & 1 ? half.x() : -half.x(),
+                                         c & 2 ? half.y() : -half.y(),
+                                         c & 4 ? half.z() : -half.z()));
+
+    scene.bodies.push_back(box);
+    return scene;
+}
+
 Scene makeScene(SceneType type, int resolution) {
     switch (type) {
         case SceneType::DamBreak:
@@ -175,6 +225,10 @@ Scene makeScene(SceneType type, int resolution) {
             return makeHourglassScene(resolution);
         case SceneType::ObliqueDam:
             return makeObliqueDamScene(resolution);
+        case SceneType::Paddle:
+            return makePaddleScene(resolution);
+        case SceneType::BoxDrop:
+            return makeBoxDropScene(resolution);
     }
     return makeDamBreakScene(resolution);
 }

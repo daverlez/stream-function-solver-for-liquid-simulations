@@ -152,6 +152,10 @@ Frame captureDynamicFields(const FluidState& state, Real time, Index step) {
         frame.fields.push_back(scalarField("psi", FieldLocation::Edge, state.psi));
     frame.fields.push_back(particleField("particles.position", state.particles.positions));
     frame.fields.push_back(particleField("particles.velocity", state.particles.velocities));
+    if (!state.rigidBodies.empty()) {
+        frame.fields.push_back(scalarField("solidPhi", FieldLocation::Node, state.solidPhi));
+        frame.fields.push_back(scalarField("openFaceFractions", FieldLocation::Face, state.openFaceFractions));
+    }
     return frame;
 }
 

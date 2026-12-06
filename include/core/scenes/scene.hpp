@@ -3,12 +3,11 @@
 #include <functional>
 #include <string>
 
-#include "core/common/types.hpp"
+#include <core/common/types.hpp>
 #include "core/grid/mac_grid.hpp"
+#include <core/rigid_body.hpp>
 
 namespace sfs {
-
-using SignedDistance = std::function<Real(const Vec3&)>;
 
 /*
  * The initial conditions of the simulation, independent of the methods used to run it.
@@ -28,10 +27,13 @@ struct Scene {
     SignedDistance liquid;
     SignedDistance solid;
 
+    std::vector<RigidBody> bodies;
+
     [[nodiscard]] MacGrid makeGrid() const { return MacGrid(resolution, cellSize); }
 };
 
-enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass, ObliqueDam };
+enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass, ObliqueDam, Paddle,
+                       BoxDrop };
 
 /*
  * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive
@@ -75,6 +77,14 @@ enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass
  * its walls cut diagonally through the grid cells (partially open faces).
  */
 [[nodiscard]] Scene makeObliqueDamScene(int resolution = 32, Real angleDegrees = 50);
+
+[[nodiscard]] Scene makePaddleScene(int resolution = 32);
+
+/*
+ * Makes a scene enclosed in a unit cube (y-up): a free box, lighter than the liquid and slightly
+ * tilted, falls from above onto a pool, splashes and ends up floating.
+ */
+[[nodiscard]] Scene makeBoxDropScene(int resolution = 32);
 
 /*
  * Makes the scene of the given type

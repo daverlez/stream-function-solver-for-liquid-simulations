@@ -63,6 +63,12 @@ private:
     [[nodiscard]] Real computeTimeSetp() const;
     void stepBy(Real dt);
     void applyBodyForces(Real dt);
+
+    void moveBodies(Real dt);
+
+    [[nodiscard]] bool bodiesAreFree() const {
+        return m_settings.projector == ProjectorType::StreamFunction;
+    }
 };
 
 }

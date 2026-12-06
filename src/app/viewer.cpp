@@ -143,7 +143,7 @@ void Viewer::drawLiveControls() {
     bool sceneChanged =
         enumCombo("Scene", m_sceneType,
                   {"Dam break", "Dam break holes", "Sphere drop", "Air bubble", "HourGlass",
-                   "Oblique dam"});
+                   "Oblique dam", "Paddle", "Box drop"});
     ImGui::SliderInt("Resolution", &m_resolution, 8, 128);
     sceneChanged |= ImGui::IsItemDeactivatedAfterEdit();
 
@@ -373,6 +373,13 @@ void Viewer::showReplayFrame(Index frame) {
 const FluidState& Viewer::displayedState() const {
     return m_replay ? m_replayState : m_simulation.state();
 }
+void Viewer::registerSolidSurfaces() {
+    auto* solidPhi = m_fieldGrid->addNodeScalarQuantity("solid phi", displayedState().solidPhi);
+
+    solidPhi->setIsosurfaceLevel(0.0f);
+    solidPhi->registerIsosurfaceAsMesh("solid surface")->setSurfaceColor({0.6f, 0.6f, 0.6f})
+    ->setTransparency(0.25f)->setIgnoreSlicePlane(m_slabPlane->name, true);
+}
 
 void Viewer::registerGrids() {
     const FluidState& state = displayedState();
@@ -388,18 +395,21 @@ void Viewer::registerGrids() {
                                                 toGlm(grid.nodePosition(0, 0, 0)),
                                                 toGlm(grid.nodePosition(res[0], res[1], res[2])));
 
-    auto* solidPhi = m_fieldGrid->addNodeScalarQuantity("solid phi", state.solidPhi);
-    solidPhi->setIsosurfaceLevel(0.0f);
-    solidPhi->registerIsosurfaceAsMesh("solid surface")
-        ->setSurfaceColor({0.6f, 0.6f, 0.6f})
-        ->setTransparency(0.25f)
-        ->setIgnoreSlicePlane(m_slabPlane->name, true);
+    // auto* solidPhi = m_fieldGrid->addNodeScalarQuantity("solid phi", state.solidPhi);
+    // solidPhi->setIsosurfaceLevel(0.0f);
+    // solidPhi->registerIsosurfaceAsMesh("solid surface")
+    //     ->setSurfaceColor({0.6f, 0.6f, 0.6f})
+    //     ->setTransparency(0.25f)
+    // ->setIgnoreSlicePlane(m_slabPlane->name, true);
+    registerSolidSurfaces();
 }
 
 void Viewer::updateVisualization() {
     const FluidState& state = displayedState();
+    if (m_replay || !state.rigidBodies.empty())
+        registerSolidSurfaces();
 
-    auto* liquidPhi = m_liquidGrid->addNodeScalarQuantity("liquid phi", state.liquidPhi);
+    auto* liquidPhi = m_liquidGrid->addNodeScalarQuantity("liquid phi", visibleLiquidPhi(state));
     liquidPhi->setGridcubeVizEnabled(false);
     liquidPhi->setIsosurfaceLevel(0.0f);
     liquidPhi->setIsosurfaceColor({0.2f, 0.5f, 0.9f});

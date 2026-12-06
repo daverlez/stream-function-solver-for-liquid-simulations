@@ -1,8 +1,7 @@
 #pragma once
 
 #include <Eigen/Geometry>
-
-#include "scenes/scene.hpp"
+#include <core/common/types.hpp>
 
 namespace sfs {
 
@@ -11,6 +10,9 @@ struct RigidBody {
     Real density = 1;       // Relative to the liquid
     bool scripted = false;  // If true, the solver keeps the body's velocities as given.
     Real mass = 1;
+    Real radius = 0;
+    std::vector<Vec3> contactPoints;
+
     Eigen::Matrix<Real, 3, 3> inertia = Eigen::Matrix<Real, 3, 3>::Identity();
 
     Vec3 centerOfMass = Vec3::Zero();
