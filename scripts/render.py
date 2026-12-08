@@ -1,10 +1,16 @@
 """
-Renders the meshes written by sfs_export in the style of the figures of Ando et al. 2015: a blue,
-glossy liquid in a cut-away grey container, on a white background with soft shadows.
+Renders the meshes written by sfs_export: the liquid in a cut-away grey container, on a white
+background with soft shadows.
 
     blender -b -P scripts/render.py -- MESHES_DIRECTORY [--output DIRECTORY]
-        [--view {surface,particles,split}] [--engine {eevee,cycles}] [--resolution WIDTH HEIGHT]
-        [--samples N] [--frames FIRST LAST]
+        [--view {surface,particles,split}] [--liquid {water,opaque}] [--engine {eevee,cycles}]
+        [--resolution WIDTH HEIGHT] [--samples N] [--frames FIRST LAST]
+
+--liquid picks the look of the liquid surface: clear water that refracts the container and focuses
+the sunlight into caustics, with a slight blue tint that grows with depth, or an opaque glossy blue
+as in the figures of Ando et al. 2015. Water only looks right with Cycles, which path traces the
+caustics (they need a sharper sun than the opaque look and 256 samples or more), so it is the
+default with Cycles and opaque is the default with Eevee.
 
 --view picks what is drawn: the liquid surface (default), the FLIP particles as small spheres
 coloured by the stream function, or both as in the paper's Figure 1, the particles in the half of
@@ -33,6 +39,10 @@ from mathutils import Vector
 
 LIQUID_COLOR = (0.01, 0.07, 0.26, 1.0)
 LIQUID_ROUGHNESS = 0.15
+WATER_IOR = 1.333
+WATER_ROUGHNESS = 0.02
+WATER_TINT = (0.7, 0.9, 1.0, 1.0)
+WATER_ABSORPTION = 1.0
 CONTAINER_COLOR = (0.5, 0.5, 0.5, 1.0)
 CONTAINER_ROUGHNESS = 0.6
 GROUND_COLOR = (0.8, 0.8, 0.8, 1.0)
@@ -50,8 +60,12 @@ CAMERA_ZOOM = 1.1
 SUN_DIRECTION = Vector((-0.5, -0.6, 1.0)).normalized()
 SUN_STRENGTH = 3.0
 SUN_ANGLE = math.radians(12)
+WATER_SUN_ANGLE = math.radians(3)
 
 GPU_BACKENDS = ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI")
+CYCLES_BOUNCES = {"max_bounces": 32, "diffuse_bounces": 4, "glossy_bounces": 8,
+                  "transmission_bounces": 24, "volume_bounces": 2,
+                  "transparent_max_bounces": 16}
 
 
 def parse_arguments():
@@ -60,12 +74,16 @@ def parse_arguments():
     parser.add_argument("meshes", type=Path, help="directory written by sfs_export")
     parser.add_argument("--output", type=Path, help="where the PNGs and the video go")
     parser.add_argument("--view", choices=("surface", "particles", "split"), default="surface")
+    parser.add_argument("--liquid", choices=("water", "opaque"))
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
     parser.add_argument("--resolution", type=int, nargs=2, default=(1280, 720),
                         metavar=("WIDTH", "HEIGHT"))
     parser.add_argument("--samples", type=int, default=64)
     parser.add_argument("--frames", type=int, nargs=2, metavar=("FIRST", "LAST"))
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.liquid is None:
+        args.liquid = "water" if args.engine == "cycles" else "opaque"
+    return args
 
 
 def to_blender(point):
@@ -83,6 +101,20 @@ def make_material(name, color, roughness):
     bsdf = node_tree(material).nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = color
     bsdf.inputs["Roughness"].default_value = roughness
+    return material
+
+
+def make_water_material():
+    material = make_material("Water", (1, 1, 1, 1), WATER_ROUGHNESS)
+    nodes = material.node_tree.nodes
+    bsdf = nodes["Principled BSDF"]
+    bsdf.inputs["Transmission Weight"].default_value = 1.0
+    bsdf.inputs["IOR"].default_value = WATER_IOR
+    absorption = nodes.new("ShaderNodeVolumeAbsorption")
+    absorption.inputs["Color"].default_value = WATER_TINT
+    absorption.inputs["Density"].default_value = WATER_ABSORPTION
+    material.node_tree.links.new(absorption.outputs["Volume"],
+                                 nodes["Material Output"].inputs["Volume"])
     return material
 
 
@@ -226,6 +258,10 @@ def setup_render(scene, args):
         scene.render.engine = "CYCLES"
         scene.cycles.samples = args.samples
         scene.cycles.use_denoising = True
+        for setting, bounces in CYCLES_BOUNCES.items():
+            setattr(scene.cycles, setting, bounces)
+        scene.cycles.caustics_reflective = True
+        scene.cycles.caustics_refractive = True
         print(f"Cycles renders on {use_gpu_if_available(scene)}", flush=True)
 
 
@@ -237,7 +273,7 @@ def setup_world(scene):
     scene.world = world
 
 
-def setup_stage(scene, low, high):
+def setup_stage(scene, low, high, sun_angle):
     center = (low + high) / 2
     size = (high - low).length
 
@@ -247,7 +283,7 @@ def setup_stage(scene, low, high):
 
     light_data = bpy.data.lights.new("Key", "SUN")
     light_data.energy = SUN_STRENGTH
-    light_data.angle = SUN_ANGLE
+    light_data.angle = sun_angle
     light = bpy.data.objects.new("Key", light_data)
     light.rotation_euler = (-SUN_DIRECTION).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(light)
@@ -301,7 +337,9 @@ def main():
     setup_render(scene, args)
     setup_world(scene)
     corners = [to_blender(manifest["domainMin"]), to_blender(manifest["domainMax"])]
-    setup_stage(scene, Vector(map(min, *corners)), Vector(map(max, *corners)))
+    water = args.liquid == "water"
+    setup_stage(scene, Vector(map(min, *corners)), Vector(map(max, *corners)),
+                WATER_SUN_ANGLE if water else SUN_ANGLE)
     low_x, high_x = manifest["domainMin"][0], manifest["domainMax"][0]
     split_x = low_x + SPLIT_POSITION * (high_x - low_x) if args.view == "split" else None
 
@@ -311,9 +349,10 @@ def main():
     if container:
         container.visible_shadow = False
         container.visible_diffuse = False
-        container.visible_glossy = False
-        container.visible_transmission = False
-    liquid_material = make_material("Liquid", LIQUID_COLOR, LIQUID_ROUGHNESS)
+        container.visible_glossy = water
+        container.visible_transmission = water
+    liquid_material = make_water_material() if water else \
+        make_material("Liquid", LIQUID_COLOR, LIQUID_ROUGHNESS)
     particle_nodes = None
     if args.view != "surface":
         radius = PARTICLE_RADIUS_IN_CELLS * manifest["cellSize"]
