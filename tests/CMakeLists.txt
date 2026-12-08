@@ -4,6 +4,7 @@ add_executable(sfs_tests
     core/test_diagnostics.cpp
     core/test_extrapolation.cpp
     core/test_fluid_state.cpp
+    core/test_flip.cpp
     core/test_level_set.cpp
     core/test_mac_grid.cpp
     core/test_mesh_export.cpp
