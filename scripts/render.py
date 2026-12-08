@@ -4,13 +4,19 @@ background with soft shadows.
 
     blender -b -P scripts/render.py -- MESHES_DIRECTORY [--output DIRECTORY]
         [--view {surface,particles,split}] [--liquid {water,opaque}] [--engine {eevee,cycles}]
-        [--resolution WIDTH HEIGHT] [--samples N] [--frames FIRST LAST]
+        [--resolution WIDTH HEIGHT] [--samples N] [--frames FIRST LAST] [--zoom Z]
 
---liquid picks the look of the liquid surface: clear water that refracts the container and focuses
-the sunlight into caustics, with a slight blue tint that grows with depth, or an opaque glossy blue
-as in the figures of Ando et al. 2015. Water only looks right with Cycles, which path traces the
-caustics (they need a sharper sun than the opaque look and 256 samples or more), so it is the
-default with Cycles and opaque is the default with Eevee.
+The camera frames the container: its bounding box, seen from the same direction in every scene,
+fills the image (the whole domain if there is no container). --zoom moves the camera closer (above
+1) or further (below 1).
+
+--liquid picks the look of the liquid surface: clear water that refracts the container, with a
+slight blue tint that grows with depth, or an opaque glossy blue as in the figures of Ando et al.
+2015. Water only looks right with Cycles, so it is the default with Cycles and opaque is the
+default with Eevee. With water, the sun is sharper and the white background lights the scene only
+dimly (the camera still sees it white, also through the water), so that the sun dominates: its
+caustics show where it shines through splashes onto the walls, but under calm water they need far
+more samples than path tracing can afford and average out to a flat shade.
 
 --view picks what is drawn: the liquid surface (default), the FLIP particles as small spheres
 coloured by the stream function, or both as in the paper's Figure 1, the particles in the half of
@@ -61,6 +67,8 @@ SUN_DIRECTION = Vector((-0.5, -0.6, 1.0)).normalized()
 SUN_STRENGTH = 3.0
 SUN_ANGLE = math.radians(12)
 WATER_SUN_ANGLE = math.radians(3)
+WATER_SUN_STRENGTH = 4.0
+WATER_AMBIENT = 0.3
 
 GPU_BACKENDS = ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI")
 CYCLES_BOUNCES = {"max_bounces": 32, "diffuse_bounces": 4, "glossy_bounces": 8,
@@ -80,6 +88,7 @@ def parse_arguments():
                         metavar=("WIDTH", "HEIGHT"))
     parser.add_argument("--samples", type=int, default=64)
     parser.add_argument("--frames", type=int, nargs=2, metavar=("FIRST", "LAST"))
+    parser.add_argument("--zoom", type=float, default=CAMERA_ZOOM)
     args = parser.parse_args(argv)
     if args.liquid is None:
         args.liquid = "water" if args.engine == "cycles" else "opaque"
@@ -265,15 +274,45 @@ def setup_render(scene, args):
         print(f"Cycles renders on {use_gpu_if_available(scene)}", flush=True)
 
 
-def setup_world(scene):
+def setup_world(scene, ambient):
     world = bpy.data.worlds.new("Studio")
-    background = node_tree(world).nodes["Background"]
+    nodes = node_tree(world).nodes
+    links = world.node_tree.links
+    background = nodes["Background"]
     background.inputs["Color"].default_value = (1, 1, 1, 1)
     background.inputs["Strength"].default_value = 1.0
     scene.world = world
+    if ambient == 1.0:
+        return
+
+    dim = nodes.new("ShaderNodeBackground")
+    dim.inputs["Color"].default_value = (1, 1, 1, 1)
+    dim.inputs["Strength"].default_value = ambient
+    light_path = nodes.new("ShaderNodeLightPath")
+    bounced = nodes.new("ShaderNodeMath")
+    bounced.operation = "ADD"
+    links.new(light_path.outputs["Diffuse Depth"], bounced.inputs[0])
+    links.new(light_path.outputs["Glossy Depth"], bounced.inputs[1])
+    straight = nodes.new("ShaderNodeMath")
+    straight.operation = "LESS_THAN"
+    straight.inputs[1].default_value = 0.5
+    links.new(bounced.outputs["Value"], straight.inputs[0])
+    seen = nodes.new("ShaderNodeMath")
+    seen.operation = "MAXIMUM"
+    through_water = nodes.new("ShaderNodeMath")
+    through_water.operation = "MULTIPLY"
+    links.new(light_path.outputs["Is Transmission Ray"], through_water.inputs[0])
+    links.new(straight.outputs["Value"], through_water.inputs[1])
+    links.new(light_path.outputs["Is Camera Ray"], seen.inputs[0])
+    links.new(through_water.outputs["Value"], seen.inputs[1])
+    mix = nodes.new("ShaderNodeMixShader")
+    links.new(seen.outputs["Value"], mix.inputs["Fac"])
+    links.new(dim.outputs["Background"], mix.inputs[1])
+    links.new(background.outputs["Background"], mix.inputs[2])
+    links.new(mix.outputs["Shader"], nodes["World Output"].inputs["Surface"])
 
 
-def setup_stage(scene, low, high, sun_angle):
+def setup_stage(scene, low, high, sun_strength, sun_angle):
     center = (low + high) / 2
     size = (high - low).length
 
@@ -282,12 +321,22 @@ def setup_stage(scene, low, high, sun_angle):
     bpy.context.object.data.materials.append(ground)
 
     light_data = bpy.data.lights.new("Key", "SUN")
-    light_data.energy = SUN_STRENGTH
+    light_data.energy = sun_strength
     light_data.angle = sun_angle
     light = bpy.data.objects.new("Key", light_data)
     light.rotation_euler = (-SUN_DIRECTION).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(light)
 
+
+def bounds(mesh_object):
+    bpy.context.view_layer.update()
+    corners = [mesh_object.matrix_world @ Vector(corner) for corner in mesh_object.bound_box]
+    return Vector(map(min, *corners)), Vector(map(max, *corners))
+
+
+def setup_camera(scene, low, high, zoom):
+    center = (low + high) / 2
+    size = (high - low).length
     camera_data = bpy.data.cameras.new("Camera")
     camera_data.lens = CAMERA_LENS
     camera = bpy.data.objects.new("Camera", camera_data)
@@ -296,7 +345,7 @@ def setup_stage(scene, low, high, sun_angle):
                         math.sin(CAMERA_ELEVATION)))
     aspect = scene.render.resolution_y / scene.render.resolution_x
     half_fov = math.atan(camera_data.sensor_width / 2 / camera_data.lens * min(1, aspect))
-    camera.location = center + direction * (0.5 * size / math.sin(half_fov) / CAMERA_ZOOM)
+    camera.location = center + direction * (0.5 * size / math.sin(half_fov) / zoom)
     camera.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(camera)
     scene.camera = camera
@@ -335,10 +384,12 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
     setup_render(scene, args)
-    setup_world(scene)
-    corners = [to_blender(manifest["domainMin"]), to_blender(manifest["domainMax"])]
     water = args.liquid == "water"
-    setup_stage(scene, Vector(map(min, *corners)), Vector(map(max, *corners)),
+    setup_world(scene, WATER_AMBIENT if water else 1.0)
+    corners = [to_blender(manifest["domainMin"]), to_blender(manifest["domainMax"])]
+    domain = Vector(map(min, *corners)), Vector(map(max, *corners))
+    setup_stage(scene, *domain,
+                WATER_SUN_STRENGTH if water else SUN_STRENGTH,
                 WATER_SUN_ANGLE if water else SUN_ANGLE)
     low_x, high_x = manifest["domainMin"][0], manifest["domainMax"][0]
     split_x = low_x + SPLIT_POSITION * (high_x - low_x) if args.view == "split" else None
@@ -351,6 +402,7 @@ def main():
         container.visible_diffuse = False
         container.visible_glossy = water
         container.visible_transmission = water
+    setup_camera(scene, *(bounds(container) if container else domain), args.zoom)
     liquid_material = make_water_material() if water else \
         make_material("Liquid", LIQUID_COLOR, LIQUID_ROUGHNESS)
     particle_nodes = None

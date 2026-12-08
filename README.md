@@ -88,11 +88,12 @@ of `render.py` go after the `--`:
 | Option                             | Default                       | Notes                                                    |
 |------------------------------------|-------------------------------|----------------------------------------------------------|
 | `--view surface\|particles\|split` | `surface`                     | `particles` draws the FLIP particles coloured by the stream function (normalized per frame, as in the paper); `split` draws them in the half of the domain with the smaller x and the liquid surface in the other half, like Figure 1 of the paper. Both need a recording made with FLIP |
-| `--liquid water\|opaque`           | `water` with Cycles, `opaque` with Eevee | `water` is clear and refracts the container, with a light blue tint that grows with depth and caustics from the sun; it needs Cycles and 256 samples or more. `opaque` is the glossy blue of the paper's figures |
+| `--liquid water\|opaque`           | `water` with Cycles, `opaque` with Eevee | `water` is clear and refracts the container, with a light blue tint that grows with depth, lit mostly by a sharp sun (caustics show on the walls behind splashes, not under calm water); it needs Cycles and 256 samples or more. `opaque` is the glossy blue of the paper's figures |
 | `--engine eevee\|cycles`           | `eevee`                       | Eevee rasterizes, about a second per 1280x720 frame; Cycles path traces (slower, and its first run compiles the GPU kernels for about a minute) |
 | `--resolution W H`                 | `1280 720`                    | `--resolution 640 360 --samples 16` gives a quick preview |
 | `--samples N`                      | `64`                          |                                                          |
 | `--frames FIRST LAST`              | all frames                    |                                                          |
+| `--zoom Z`                         | `1.1`                         | the camera frames the container (the whole domain if there is none); above 1 moves it closer |
 | `--output DIRECTORY`               | `RECORDING_DIRECTORY/renders` | `renders-particles` and `renders-split` for the other views |
 
 Colours, camera and lights are constants at the top of `scripts/render.py`.
