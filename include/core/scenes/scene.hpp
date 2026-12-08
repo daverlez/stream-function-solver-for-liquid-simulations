@@ -31,7 +31,15 @@ struct Scene {
     [[nodiscard]] MacGrid makeGrid() const { return MacGrid(resolution, cellSize); }
 };
 
-enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass, ObliqueDam };
+enum class SceneType {
+    DamBreak,
+    DamBreakHoles,
+    SphereDrop,
+    AirBubble,
+    Hourglass,
+    ObliqueDam,
+    ClosedTank
+};
 
 /*
  * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive
@@ -75,6 +83,22 @@ enum class SceneType { DamBreak, DamBreakHoles, SphereDrop, AirBubble, Hourglass
  * its walls cut diagonally through the grid cells (partially open faces).
  */
 [[nodiscard]] Scene makeObliqueDamScene(int resolution = 32, Real angleDegrees = 50);
+
+/*
+ * Makes the closed tank with holes of Figure 1 of the paper, in a box of 2 x 2 x 1 (x, y, z): with
+ * `resolution` cells per unit length, the grid has 2 resolution x 2 resolution x resolution cells.
+ *
+ * A wall across the whole width closes a tank full of liquid behind it (low z), covered by a lid.
+ * Two rows of four holes go through the wall: diamond, star, diamond, star above, and star,
+ * circle, star, circle below. In front of the wall, a thin layer of liquid lies on the floor. The
+ * liquid can only leave the tank through the holes, and air can only enter it through the same
+ * holes.
+ *
+ * The height of the tank, and the positions and sizes of the holes, are measured on Figure 1. The
+ * depth of the tank is chosen so that, once the liquid has levelled out on both sides of the wall,
+ * its surface is at the middle of the top row of holes, as in the paper's video.
+ */
+[[nodiscard]] Scene makeClosedTankScene(int resolution = 32);
 
 /*
  * Makes the scene of the given type

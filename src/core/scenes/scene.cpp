@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 #include "core/common/types.hpp"
@@ -24,6 +25,60 @@ Scene makeClosedUnitCube(std::string name, int resolution) {
 
 Real poolSignedDistance(const Vec3& p, Real depth) {
     return boxSignedDistance(p, Vec3::Constant(-1), Vec3(2, depth, 2));
+}
+
+constexpr Real tankHeightOfWidth = 0.86;
+constexpr Real levelOfTankHeight = 0.37;
+constexpr Real layerOfTankHeight = 0.04;
+constexpr Real tankWallInCells = 2;
+
+enum class HoleShape { Diamond, Star, Circle };
+
+struct Hole {
+    HoleShape shape;
+    Real column;
+    Real row;
+};
+
+constexpr Hole tankHoles[] = {
+    {HoleShape::Diamond, 0.19, 0.37}, {HoleShape::Star, 0.40, 0.37},
+    {HoleShape::Diamond, 0.61, 0.37}, {HoleShape::Star, 0.83, 0.37},
+    {HoleShape::Star, 0.20, 0.15},    {HoleShape::Circle, 0.41, 0.15},
+    {HoleShape::Star, 0.61, 0.15},    {HoleShape::Circle, 0.83, 0.15},
+};
+
+Real squareSignedDistance(const Vec2& p, Real halfSide) {
+    const Vec2 d = p.cwiseAbs() - Vec2::Constant(halfSide);
+    return d.cwiseMax(0.0).norm() + std::min(d.maxCoeff(), 0.0);
+}
+
+Real starSignedDistance(Vec2 p, Real radius, Real innerRatio) {
+    // https://iquilezles.org/articles/distfunctions2d/
+    const Vec2 k1(0.809016994375, -0.587785252292);
+    const Vec2 k2(-k1.x(), k1.y());
+    p.x() = std::abs(p.x());
+    p -= 2 * std::max(k1.dot(p), 0.0) * k1;
+    p -= 2 * std::max(k2.dot(p), 0.0) * k2;
+    p.x() = std::abs(p.x());
+    p.y() -= radius;
+    const Vec2 ba = innerRatio * Vec2(-k1.y(), k1.x()) - Vec2(0, 1);
+    const Real t = std::clamp(p.dot(ba) / ba.dot(ba), 0.0, radius);
+    const Real side = p.y() * ba.x() - p.x() * ba.y();
+    return (p - t * ba).norm() * ((side > 0) - (side < 0));
+}
+
+Real holeSignedDistance(const Hole& hole, const Vec2& offset, Real width) {
+    switch (hole.shape) {
+        case HoleShape::Diamond: {
+            const Vec2 turned(offset.x() + offset.y(), offset.y() - offset.x());
+            return squareSignedDistance(turned / std::numbers::sqrt2, 0.06 * width);
+        }
+        case HoleShape::Star:
+            return starSignedDistance(offset, 0.088 * width, 0.5);
+        case HoleShape::Circle:
+            return offset.norm() - 0.075 * width;
+    }
+    return offset.norm();
 }
 
 }
@@ -161,6 +216,52 @@ Scene makeObliqueDamScene(int resolution, Real angleDegrees) {
     return scene;
 }
 
+Scene makeClosedTankScene(int resolution) {
+    const Real h = 1.0 / resolution;
+    Scene scene;
+    scene.name = "Closed tank";
+    scene.resolution = Vec3i(2 * resolution, 2 * resolution, resolution);
+    scene.cellSize = h;
+
+    const Vec3 low = Vec3::Constant(h);
+    const Vec3 high = Vec3(2, 2, 1) - Vec3::Constant(h);
+    const Real width = high.x() - low.x();
+    const Real thickness = tankWallInCells * h;
+    const Real tankHeight = tankHeightOfWidth * width;
+    const Real ceiling = low.y() + tankHeight;
+    const Real layer = layerOfTankHeight * tankHeight;
+    const Real level = levelOfTankHeight * tankHeight;
+    const Real depths = high.z() - low.z() - thickness;
+    const Real wallBack = low.z() + depths * (level - layer) / (tankHeight - layer);
+    const Real wallFront = wallBack + thickness;
+
+    const auto holes = [=](const Vec3& p) {
+        Real nearest = std::numeric_limits<Real>::max();
+        for (const Hole& hole : tankHoles) {
+            const Vec2 center(low.x() + hole.column * width, low.y() + hole.row * tankHeight);
+            const Vec2 offset = Vec2(p.x(), p.y()) - center;
+            nearest = std::min(nearest, holeSignedDistance(hole, offset, width));
+        }
+        return nearest;
+    };
+
+    scene.solid = [=](const Vec3& p) {
+        const Real container = -boxSignedDistance(p, low, high);
+        const Real wall =
+            boxSignedDistance(p, Vec3(-1, -1, wallBack), Vec3(3, ceiling + thickness, wallFront));
+        const Real lid =
+            boxSignedDistance(p, Vec3(-1, ceiling, -1), Vec3(3, ceiling + thickness, wallFront));
+        return std::min({container, std::max(wall, -holes(p)), lid});
+    };
+    scene.liquid = [=](const Vec3& p) {
+        const Real tank = boxSignedDistance(p, Vec3::Constant(-1), Vec3(3, ceiling, wallBack));
+        const Real floor =
+            boxSignedDistance(p, Vec3(-1, -1, wallFront), Vec3(3, low.y() + layer, 2));
+        return std::min(tank, floor);
+    };
+    return scene;
+}
+
 Scene makeScene(SceneType type, int resolution) {
     switch (type) {
         case SceneType::DamBreak:
@@ -175,6 +276,8 @@ Scene makeScene(SceneType type, int resolution) {
             return makeHourglassScene(resolution);
         case SceneType::ObliqueDam:
             return makeObliqueDamScene(resolution);
+        case SceneType::ClosedTank:
+            return makeClosedTankScene(resolution);
     }
     return makeDamBreakScene(resolution);
 }

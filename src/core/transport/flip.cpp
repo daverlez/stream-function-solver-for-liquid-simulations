@@ -4,11 +4,20 @@
 #include <random>
 #include <cmath>
 
+#include <Eigen/IterativeLinearSolvers>
+
 #include "core/fluid_state.hpp"
+#include "core/operators/operators.hpp"
+#include "core/projection/mic_preconditioner.hpp"
 
 namespace sfs {
 
 namespace {
+
+constexpr Real densityTolerance = 1e-4;
+constexpr Index densityIterations = 200;
+constexpr Real densityRegularization = 1e-9;
+
 
 Real solidPhiAt(const FluidState& state, const Vec3& position) {
     // helper needed for Flip afterprojection 
@@ -87,6 +96,111 @@ void separateParticles(const MacGrid& grid, std::vector<Vec3>& positions, Real m
     }
 }
 
+VecX particleDensity(const MacGrid& grid, const std::vector<Vec3>& positions, Real perCell,
+                     const std::vector<bool>& solid) {
+    const Vec3i& res = grid.resolution();
+    const Real h = grid.cellSize();
+    VecX count = VecX::Zero(grid.cellCount());
+    for (const Vec3& position : positions) {
+        const Vec3i cell = ((position - grid.origin()) / h).array().floor().cast<int>();
+        count[grid.cellIndex(cell.cwiseMax(Vec3i::Zero()).cwiseMin(res - Vec3i::Ones()))] += 1;
+    }
+
+    VecX density = VecX::Zero(grid.cellCount());
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) {
+                const Index c = grid.cellIndex(i, j, k);
+                if (solid[c] || count[c] == 0) continue;
+                Real sum = count[c];
+                int cells = 1;
+                for (int axis = 0; axis < 3; ++axis)
+                    for (const int step : {-1, 1}) {
+                        Vec3i neighbour(i, j, k);
+                        neighbour[axis] += step;
+                        if (neighbour[axis] < 0 || neighbour[axis] >= res[axis]) continue;
+                        const Index n = grid.cellIndex(neighbour);
+                        if (solid[n]) continue;
+                        sum += count[n];
+                        ++cells;
+                    }
+                density[c] = sum / (cells * perCell);
+            }
+    return density;
+}
+
+}
+
+void correctParticleDensity(FluidState& state, Real perCell, Real depth) {
+    const MacGrid& grid = state.grid;
+    const Vec3i& res = grid.resolution();
+    const Real h = grid.cellSize();
+    const std::vector<bool> solid = state.solidMask();
+    const VecX density = particleDensity(grid, state.particles.positions, perCell, solid);
+
+    std::vector<Index> unknown(grid.cellCount(), -1);
+    Index unknowns = 0;
+    for (Index cell = 0; cell < grid.cellCount(); ++cell)
+        if (density[cell] > 0) unknown[cell] = unknowns++;
+    if (unknowns == 0) return;
+
+    std::vector<Eigen::Triplet<Real>> triplets;
+    VecX source = VecX::Zero(unknowns);
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) {
+                const Index cell = grid.cellIndex(i, j, k);
+                if (unknown[cell] < 0) continue;
+                Real diagonal = 0;
+                bool surrounded = state.liquidPhi[cell] < -depth * h;
+                for (int axis = 0; axis < 3; ++axis)
+                    for (const int step : {-1, 1}) {
+                        Vec3i neighbour(i, j, k);
+                        neighbour[axis] += step;
+                        if (neighbour[axis] < 0 || neighbour[axis] >= res[axis]) continue;
+                        const Index n = grid.cellIndex(neighbour);
+                        if (solid[n]) continue;
+                        diagonal += 1;
+                        if (unknown[n] >= 0)
+                            triplets.emplace_back(unknown[cell], unknown[n], -1.0);
+                        else
+                            surrounded = false;
+                    }
+                triplets.emplace_back(unknown[cell], unknown[cell],
+                                      diagonal + densityRegularization);
+                if (surrounded) source[unknown[cell]] = 1 - density[cell];
+            }
+
+    SparseMatrix laplacian(unknowns, unknowns);
+    laplacian.setFromTriplets(triplets.begin(), triplets.end());
+    Eigen::ConjugateGradient<SparseMatrix, Eigen::Lower | Eigen::Upper, MicPreconditioner> solver;
+    solver.setTolerance(densityTolerance);
+    solver.setMaxIterations(densityIterations);
+    solver.compute(laplacian);
+    const VecX solution = solver.solve(source);
+
+    VecX phi = VecX::Zero(grid.cellCount());
+    for (Index cell = 0; cell < grid.cellCount(); ++cell)
+        if (unknown[cell] >= 0) phi[cell] = solution[unknown[cell]];
+    VecX displacement = h * h * (cellGradient(grid) * phi);
+    for (int axis = 0; axis < 3; ++axis) {
+        const Vec3i faceRes = grid.faceResolution(axis);
+        for (int k = 0; k < faceRes[2]; ++k)
+            for (int j = 0; j < faceRes[1]; ++j)
+                for (int i = 0; i < faceRes[0]; ++i) {
+                    const Vec3i high(i, j, k);
+                    const Vec3i low = high - Vec3i::Unit(axis);
+                    if (low[axis] >= 0 && high[axis] < res[axis] && !solid[grid.cellIndex(low)] &&
+                        !solid[grid.cellIndex(high)])
+                        continue;
+                    displacement[grid.faceIndex(axis, high)] = 0;
+                }
+    }
+
+    const VecX velocity = state.u;
+    state.u = displacement;
+    for (Vec3& position : state.particles.positions) position += state.velocityAt(position);
+    state.u = velocity;
 }
 
 void Flip::initialize(FluidState& state) {
@@ -154,6 +268,7 @@ void Flip::afterProjection(FluidState& state, Real dt) {
     }
 
     separateParticles(grid, particles.positions, m_separation * h);
+    correctParticleDensity(state, m_particlesPerCell, m_densityDepth);
     for (Vec3& position : particles.positions) pushOutOfSolids(state, position);
 
 }
