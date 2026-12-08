@@ -5,7 +5,9 @@
 #include <cstddef>
 #include <ctime>
 #include <exception>
+#include <filesystem>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -162,6 +164,10 @@ void Viewer::drawLiveControls() {
     auto maxDt = static_cast<float>(settings.maxDt);
     if (ImGui::SliderFloat("max dt", &maxDt, 1e-4f, 1e-1f, "%.4f", ImGuiSliderFlags_Logarithmic))
         settings.maxDt = maxDt;
+    if (ImGui::InputFloat("Stop at (s)", &m_stopTime, 0.5f, 5.0f, "%.2f"))
+        m_stopTime = std::max(m_stopTime, 0.0f);
+    ImGui::SetItemTooltip(
+        "Pauses, and closes the recording, once the simulation reaches this time. 0: never.");
 
     bool recording = m_recorder.has_value();
     if (ImGui::Checkbox("Record", &recording)) {
@@ -350,6 +356,25 @@ void Viewer::advanceLive() {
     if (!m_simulation.isFinite()) {
         m_blewUp = true;
         m_playing = false;
+    }
+
+    if (m_stopTime > 0 && m_simulation.time() >= m_stopTime - 1e-9) {
+        m_playing = false;
+        if (m_recorder) {
+            m_message = "Stop time reached: recording closed after " +
+                        std::to_string(m_recorder->frameCount()) + " frames";
+            stopRecording();
+        }
+    }
+
+    std::error_code error;
+    if (m_recorder &&
+        std::filesystem::space(m_recorder->directory(), error).available < m_minimumFreeBytes &&
+        !error) {
+        m_playing = false;
+        m_message = "Less than 5 GB left on the disk: recording closed after " +
+                    std::to_string(m_recorder->frameCount()) + " frames";
+        stopRecording();
     }
 
     updateVisualization();

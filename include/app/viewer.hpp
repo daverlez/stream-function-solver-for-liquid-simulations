@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -72,6 +73,7 @@ private:
     bool m_showVelocity = false;
 
     int m_resolution = 32;
+    float m_stopTime = 0;
     Real m_maxDivergence = 0;
     Real m_liquidVolume = 0;
     Real m_initialVolume = 0;
@@ -88,6 +90,7 @@ private:
     std::string m_message;
 
     static constexpr Real m_recordingFramesPerSecond = 30;
+    static constexpr std::uintmax_t m_minimumFreeBytes = 5'000'000'000;
 };
 
 }
