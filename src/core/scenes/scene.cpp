@@ -88,8 +88,10 @@ Real holeSignedDistance(const Hole& hole, const Vec2& offset, Real width) {
 }
 
 void addObj(Scene& scene, const ObjSolid& solid) {
-    const geometry::PreparedMesh prepared = geometry::prepareMesh(
-            geometry::readObj(std::filesystem::path("output/meshes") / solid.file), solid.size);
+    const std::filesystem::path file =
+        std::filesystem::path(SFS_SOURCE_DIR) / "output" / "meshes" / solid.file;
+    const geometry::PreparedMesh prepared =
+        geometry::prepareMesh(geometry::readObj(file), solid.size);
 
     const auto sdf = std::make_shared<const geometry::MeshSdf>(prepared.mesh, scene.cellSize / 2);
 

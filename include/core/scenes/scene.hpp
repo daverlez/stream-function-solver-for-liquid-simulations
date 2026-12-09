@@ -60,6 +60,11 @@ struct ObjSolid {
     Real density = 1;
     bool scripted = false;
 };
+/*
+ * Adds the mesh output/meshes/<file> of the source tree (wherever the program runs from), scaled
+ * so its largest side is size, as a free or scripted body or as a static obstacle. Throws if the
+ * file cannot be read, e.g. when Git LFS only checked out its pointer.
+ */
 void addObj(Scene& scene, const ObjSolid& solid);
 /*
  * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive

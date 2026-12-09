@@ -127,6 +127,7 @@ void Viewer::drawLiveControls() {
     reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip"});
     reset |= enumCombo("Projector", settings.projector, {"Pressure", "StreamFunction"});
 
+    const SceneType runningScene = m_sceneType;
     bool sceneChanged =
         enumCombo("Scene", m_sceneType,
                   {"Dam break", "Dam break holes", "Sphere drop", "Air bubble", "HourGlass",
@@ -134,9 +135,15 @@ void Viewer::drawLiveControls() {
     ImGui::SliderInt("Resolution", &m_resolution, 8, 128);
     sceneChanged |= ImGui::IsItemDeactivatedAfterEdit();
 
-    if (sceneChanged)
-        m_simulation.setScene(makeScene(m_sceneType, m_resolution));
-    else if (reset)
+    if (sceneChanged) {
+        try {
+            m_simulation.setScene(makeScene(m_sceneType, m_resolution));
+            m_message.clear();
+        } catch (const std::exception& error) {
+            m_sceneType = runningScene;
+            m_message = std::string("Could not load the scene: ") + error.what();
+        }
+    } else if (reset)
         m_simulation.reset();
 
     if (reset || sceneChanged) {
