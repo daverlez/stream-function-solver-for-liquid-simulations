@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 
 #include "core/rigid_body.hpp"
+#include "core/scenes/scene.hpp"
 
 namespace sfs {
 namespace {
