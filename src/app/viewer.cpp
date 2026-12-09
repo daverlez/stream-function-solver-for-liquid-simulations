@@ -124,7 +124,7 @@ void Viewer::drawLiveControls() {
     ImGui::SameLine();
     bool reset = ImGui::Button("Reset");
 
-    reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip"});
+    reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip", "Narrow-Band Flip"});
     reset |= enumCombo("Projector", settings.projector, {"Pressure", "StreamFunction"});
 
     const SceneType runningScene = m_sceneType;
@@ -425,6 +425,7 @@ void Viewer::updateVisualization() {
     liquidPhi->setIsosurfaceLevel(0.0f);
     liquidPhi->setIsosurfaceColor({0.2f, 0.5f, 0.9f});
     liquidPhi->setIsosurfaceVizEnabled(true);
+    // TODO make bug fix here: liquid phi checkbox doesn't stay unchecked
     liquidPhi->setEnabled(true);
 
     if (state.particles.size() > 0) {

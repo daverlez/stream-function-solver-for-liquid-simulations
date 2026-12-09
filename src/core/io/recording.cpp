@@ -97,6 +97,8 @@ const char* transportName(TransportType type) {
             return "semi-lagrangian";
         case TransportType::Flip:
             return "flip";
+        case TransportType::NarrowBandFlip:
+            return "narrow-band flip";
     }
     return "unknown";
 }

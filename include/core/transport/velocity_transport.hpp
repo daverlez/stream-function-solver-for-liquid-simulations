@@ -21,7 +21,7 @@ struct FluidState;
  * initialize is called once after the scene has been set up, e.g. to seed particles.
  */
 
-enum class TransportType { SemiLagrangian, Flip };
+enum class TransportType { SemiLagrangian, Flip, NarrowBandFlip };
 
 class VelocityTransport {
 public:

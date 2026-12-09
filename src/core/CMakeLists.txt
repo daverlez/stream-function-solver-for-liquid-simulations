@@ -17,10 +17,12 @@ add_library(sfs_core STATIC
     scenes/scene.cpp
     surface/level_set.cpp
     surface/particle_surf.cpp
+    surface/narrow_particle_surf.cpp
     surface/semi_lagr_surf.cpp
     surface/surface_mesh.cpp
     transport/semi_lagrangian.cpp
     transport/flip.cpp
+    transport/narrow_band_flip.cpp
     geometry/mesh_sdf.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
