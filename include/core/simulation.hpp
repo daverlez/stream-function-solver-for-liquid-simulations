@@ -46,6 +46,13 @@ public:
 
     [[nodiscard]] const ProjectionStats& lastProjectionStats() const { return m_lastProjection; }
 
+    /*
+     * The largest divergence in a liquid cell right after the last projection. With rigid bodies,
+     * the state at the end of a step does not tell: the solids have moved on since the velocity
+     * was projected, so the faces they now cover or uncover seem to leak.
+     */
+    [[nodiscard]] Real divergenceAfterProjection() const { return m_divergenceAfterProjection; }
+
 private:
     SimulationSettings m_settings;
     Scene m_scene;
@@ -59,6 +66,7 @@ private:
     Index m_stepCount = 0;
     Real m_lastDt = 0;
     ProjectionStats m_lastProjection;
+    Real m_divergenceAfterProjection = 0;
 
     [[nodiscard]] Real computeTimeSetp() const;
     void stepBy(Real dt);

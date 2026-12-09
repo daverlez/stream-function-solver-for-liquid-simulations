@@ -9,6 +9,10 @@ C. Wojtan, ACM TOG 34(4), SIGGRAPH 2015) for the Physically-Based Simulation cou
 - A C++20 compiler. Tested so far: Apple Clang 17 and Homebrew LLVM Clang 23 on macOS (arm64).
 - Git and an internet connection for the first configure: all dependencies are downloaded
   automatically.
+- [Git LFS](https://git-lfs.com) before cloning or pulling (`brew install git-lfs`, then
+  `git lfs install` once): the meshes of the scenes with objects, such as the couch, are stored
+  with it. Without it, Git checks out small text placeholders and those scenes fail to load. In a
+  clone made without it, run `git lfs pull` afterwards.
 - **Linux**: GLFW needs the X11 and OpenGL development packages, e.g. on Ubuntu
   `sudo apt install xorg-dev libgl-dev`.
 - **Windows**: run CMake from a *Developer PowerShell* so that Ninja finds MSVC.

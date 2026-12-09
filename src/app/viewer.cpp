@@ -443,7 +443,8 @@ void Viewer::updateVisualization() {
 
 void Viewer::updateHealth() {
     const FluidState& state = displayedState();
-    m_maxDivergence = maxLiquidDivergence(state);
+    m_maxDivergence =
+        m_replay ? maxLiquidDivergence(state) : m_simulation.divergenceAfterProjection();
     m_liquidVolume = liquidVolume(state);
 }
 

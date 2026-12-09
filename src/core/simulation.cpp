@@ -5,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/diagnostics.hpp"
 #include "core/grid/sampling.hpp"
 
 namespace sfs {
@@ -69,7 +70,8 @@ void collide(RigidBody& body, const Matrix3& inverseInertia, const Contact& cont
     const Real approach = body.velocityAt(contact.point).dot(contact.normal);
     if (approach >= 0) return;
 
-    const Real normalImpulse = -approach / inverseMassAlong(body, inverseInertia, r, contact.normal);
+    const Real normalImpulse =
+        -approach / inverseMassAlong(body, inverseInertia, r, contact.normal);
     applyImpulse(body, inverseInertia, r, normalImpulse * contact.normal);
 
     const Vec3 velocity = body.velocityAt(contact.point);
@@ -114,6 +116,7 @@ void Simulation::stepBy(Real dt) {
     if (m_transport) m_transport->beforeProjection(m_state, dt);
     applyBodyForces(dt);
     if (m_projector) m_lastProjection = m_projector->project(m_state, dt);
+    m_divergenceAfterProjection = maxLiquidDivergence(m_state);
 
     if (!m_state.rigidBodies.empty()) {
         moveBodies(dt);
@@ -144,6 +147,7 @@ void Simulation::reset() {
     m_stepCount = 0;
     m_lastDt = 0;
     m_lastProjection = {};
+    m_divergenceAfterProjection = 0;
 }
 
 void Simulation::setScene(Scene scene) {
