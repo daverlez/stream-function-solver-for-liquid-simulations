@@ -103,6 +103,17 @@ private:
 };
 
 /*
+ * Where recordings go, relative to the working directory: output/recordings.
+ */
+[[nodiscard]] std::filesystem::path recordingsRoot();
+
+/*
+ * The directory for a new recording of the scene: recordingsRoot()/<name>_<YYYYMMDD-HHMMSS>, where
+ * <name> is the scene name in lower case with dashes for spaces, and the stamp is the local time.
+ */
+[[nodiscard]] std::filesystem::path newRecordingDirectory(const std::string& sceneName);
+
+/*
  * Reads a recording written by RecordingWriter. The frame rate is taken from the times of the
  * first two frames (0 if there is only one frame). load() fills a state with the static fields and
  * the given frame, and returns the frame's time. psi is cleared first, so a frame without it (the

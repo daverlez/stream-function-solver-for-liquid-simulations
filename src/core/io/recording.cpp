@@ -1,7 +1,9 @@
 #include "core/io/recording.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <stdexcept>
 #include <utility>
@@ -320,6 +322,21 @@ Real RecordingReader::load(Index frame, FluidState& state) const {
     state.psi.resize(0);
     applyFrame(dynamic, state);
     return dynamic.time;
+}
+
+std::filesystem::path recordingsRoot() {
+    return std::filesystem::path("output") / "recordings";
+}
+
+std::filesystem::path newRecordingDirectory(const std::string& sceneName) {
+    std::string name;
+    for (const char c : sceneName)
+        name += c == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+    const std::time_t now = std::time(nullptr);
+    char stamp[32];
+    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
+    return recordingsRoot() / (name + "_" + stamp);
 }
 
 }

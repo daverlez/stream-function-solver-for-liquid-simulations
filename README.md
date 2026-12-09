@@ -67,6 +67,19 @@ Tick **Record** in the viewer's panel to save the run, 30 frames per simulated s
 from). The **Recordings** section of the panel replays them, and so does
 `sfs_app --replay RECORDING_DIRECTORY`.
 
+Long or large runs can be recorded without the viewer, into the same directory:
+
+```sh
+cd build/relwithdebinfo/bin
+./sfs_run --scene closed-tank --resolution 32 --transport flip --projector stream-function --time 6
+```
+
+`sfs_run --help` lists the options: the scene, the resolution (cells per unit length), the
+transport, the projector, `--time` to stop at a simulated time and `--max-dt`. It prints one line
+per recorded frame, with the time step, the solver iterations, the change in liquid volume and
+the time left. It stops when fewer than 5 GB are left on the disk; Ctrl-C finishes the current
+frame and stops.
+
 Rendering a recording takes two steps: `sfs_export` turns every frame into meshes (marching cubes
 on the level sets, saved as PLY files), and a Blender script renders them in the style of the
 paper's figures:

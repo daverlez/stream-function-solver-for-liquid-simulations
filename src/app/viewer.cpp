@@ -1,9 +1,7 @@
 #include "app/viewer.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
-#include <ctime>
 #include <exception>
 #include <filesystem>
 #include <string>
@@ -53,19 +51,6 @@ void showCellField(polyscope::VolumeGrid* grid, const std::string& name, const V
 void showNodeField(polyscope::VolumeGrid* grid, const std::string& name, const VecX& values,
                    polyscope::DataType type) {
     grid->addNodeScalarQuantity(name, values, type)->setEnabled(true);
-}
-
-const std::filesystem::path recordingsRoot = std::filesystem::path("output") / "recordings";
-
-std::filesystem::path makeRecordingDirectory(const std::string& sceneName) {
-    std::string name;
-    for (const char c : sceneName)
-        name += c == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-
-    const std::time_t now = std::time(nullptr);
-    char stamp[32];
-    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
-    return recordingsRoot / (name + "_" + stamp);
 }
 
 }
@@ -307,7 +292,7 @@ void Viewer::startRecording() {
     startRun();
 
     try {
-        m_recorder.emplace(makeRecordingDirectory(m_simulation.scene().name),
+        m_recorder.emplace(newRecordingDirectory(m_simulation.scene().name),
                            m_recordingFramesPerSecond, m_simulation);
     } catch (const std::exception& error) {
         m_recorder.reset();
@@ -326,7 +311,7 @@ void Viewer::refreshRecordings() {
 
     m_recordings.clear();
     std::error_code error;
-    for (const fs::directory_entry& entry : fs::directory_iterator(recordingsRoot, error))
+    for (const fs::directory_entry& entry : fs::directory_iterator(recordingsRoot(), error))
         if (entry.is_directory(error) && fs::exists(entry.path() / "static.sfsf", error))
             m_recordings.push_back(entry.path());
 
