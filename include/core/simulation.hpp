@@ -64,6 +64,15 @@ private:
     void stepBy(Real dt);
     void applyBodyForces(Real dt);
 
+    /*
+     * Moves the bodies by their velocities, then handles contacts with the static solids. A point
+     * of a body (its contact points, or the point of its bounding sphere nearest the wall) touches
+     * a wall within 1.5 cells of it: the body is pushed back to that distance, and each touching
+     * point that moves toward the wall gets an inelastic collision with Coulomb friction, applied
+     * to the velocity and the spin through the body's mass and inertia, a few times over all
+     * points so that a body resting on several of them stays put. Scripted bodies only lose their
+     * velocity toward the wall.
+     */
     void moveBodies(Real dt);
 
     [[nodiscard]] bool bodiesAreFree() const {
