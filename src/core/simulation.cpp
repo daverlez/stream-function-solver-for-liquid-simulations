@@ -119,9 +119,14 @@ void Simulation::moveBodies(Real dt) {
 
     for (RigidBody& body : m_state.rigidBodies) {
         body.centerOfMass += dt * body.velocity;
-        if (const Real a = body.angularVelocity.norm(); a > 0)
+        if (const Real a = body.angularVelocity.norm(); a > 0) {
             body.rotation = Eigen::AngleAxis<Real>(dt * a, body.angularVelocity / a)
                                 .toRotationMatrix() * body.rotation;
+
+            //make rotation orthonormal
+            const Eigen::Quaternion<Real> q(body.rotation);
+            body.rotation = q.normalized().toRotationMatrix();
+        }
 
         Real deepest = 0;
         Vec3 contact = body.centerOfMass;
