@@ -136,5 +136,16 @@ TEST(Recording, ReaderRejectsDirectoriesWithoutARecording) {
     fs::remove_all(directory);
 }
 
+TEST(Recording, NewRecordingDirectoryIsNamedAfterTheSceneAndTime) {
+    const std::filesystem::path directory = newRecordingDirectory("Closed tank");
+    const std::string name = directory.filename().string();
+
+    EXPECT_EQ(directory.parent_path(), recordingsRoot());
+    EXPECT_EQ(recordingsRoot(), std::filesystem::path("output") / "recordings");
+    ASSERT_EQ(name.size(), std::string("closed-tank_YYYYMMDD-HHMMSS").size());
+    EXPECT_EQ(name.substr(0, 12), "closed-tank_");
+    EXPECT_EQ(name[20], '-');
+}
+
 }
 }

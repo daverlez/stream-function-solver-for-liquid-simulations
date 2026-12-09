@@ -18,6 +18,9 @@ dimly (the camera still sees it white, also through the water), so that the sun 
 caustics show where it shines through splashes onto the walls, but under calm water they need far
 more samples than path tracing can afford and average out to a flat shade.
 
+Rigid bodies (recordings of scenes with moving objects) are drawn from their own meshes, moved to
+their pose in each frame, in a matte fabric colour.
+
 --view picks what is drawn: the liquid surface (default), the FLIP particles as small spheres
 coloured by the stream function, or both as in the paper's Figure 1, the particles in the half of
 the domain with the smaller x (on the left of the image) and the surface in the other half. The
@@ -41,7 +44,7 @@ import sys
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 LIQUID_COLOR = (0.01, 0.07, 0.26, 1.0)
 LIQUID_ROUGHNESS = 0.15
@@ -51,6 +54,8 @@ WATER_TINT = (0.7, 0.9, 1.0, 1.0)
 WATER_ABSORPTION = 1.0
 CONTAINER_COLOR = (0.5, 0.5, 0.5, 1.0)
 CONTAINER_ROUGHNESS = 0.6
+BODY_COLOR = (0.45, 0.13, 0.07, 1.0)
+BODY_ROUGHNESS = 0.8
 GROUND_COLOR = (0.8, 0.8, 0.8, 1.0)
 GROUND_ROUGHNESS = 0.9
 SMOOTHING_ANGLE = math.radians(50)
@@ -97,6 +102,23 @@ def parse_arguments():
 
 def to_blender(point):
     return Vector((point[0], -point[2], point[1]))
+
+
+TO_BLENDER = Matrix(((1, 0, 0), (0, 0, -1), (0, 1, 0)))
+
+
+def read_poses(path):
+    poses = []
+    for line in path.read_text().splitlines():
+        numbers = [float(value) for value in line.split()]
+        poses.append([numbers[i:i + 12] for i in range(0, len(numbers), 12)])
+    return poses
+
+
+def pose_matrix(pose):
+    rotation = Matrix([pose[3:6], pose[6:9], pose[9:12]])
+    return (Matrix.Translation(TO_BLENDER @ Vector(pose[:3])) @
+            (TO_BLENDER @ rotation @ TO_BLENDER.transposed()).to_4x4())
 
 
 def node_tree(datablock):
@@ -406,9 +428,15 @@ def main():
             container.visible_transmission = water
         return container
 
-    solid_pattern = manifest.get("solidPattern")
-    container = None if solid_pattern else import_container(args.meshes / manifest["solid"])
+    container = import_container(args.meshes / manifest["solid"])
     setup_camera(scene, *(bounds(container) if container else domain), args.zoom)
+
+    body_material = make_material("Body", BODY_COLOR, BODY_ROUGHNESS)
+    bodies = []
+    for index, path in enumerate(manifest.get("bodies", [])):
+        body = import_mesh(args.meshes / path, f"Body {index}", body_material)
+        bodies.append((body, body.matrix_world.copy()) if body else None)
+    poses = read_poses(args.meshes / manifest["bodyPoses"]) if bodies else []
     liquid_material = make_water_material() if water else \
     make_material("Liquid", LIQUID_COLOR, LIQUID_ROUGHNESS)
 
@@ -419,8 +447,9 @@ def main():
 
     for frame in range(first, last + 1):
         shown = []
-        if solid_pattern:
-            shown.append(import_container(args.meshes / (solid_pattern % frame)))
+        for index, body in enumerate(bodies):
+            if body and frame < len(poses):
+                body[0].matrix_world = pose_matrix(poses[frame][index]) @ body[1]
         if args.view != "particles":
             liquid_path = args.meshes / (manifest["liquidPattern"] % frame)
             shown.append(import_mesh(liquid_path, "Liquid", liquid_material, split_x))

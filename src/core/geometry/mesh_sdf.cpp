@@ -1,14 +1,14 @@
-#include <cassert>
+#include "core/geometry/mesh_sdf.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
+#include <numbers>
 #include <stdexcept>
 
-#include <core/geometry/mesh_sdf.hpp>
 #include <igl/centroid.h>
 #include <igl/readOBJ.h>
 #include <igl/signed_distance.h>
-#include <core/geometry/mesh_sdf.hpp>
 
 namespace sfs::geometry {
 namespace {
@@ -83,13 +83,22 @@ PreparedMesh prepareMesh(TriangleMesh mesh, Real size) {
     return {std::move(mesh), radius};
 }
 std::vector<Vec3> contactPoints(const TriangleMesh& mesh, int maxPoints) {
-    const int count = mesh.vertices.size();
-    const int limit = std::max(maxPoints, 1);
-    const int stride = std::max((count + limit - 1) / limit, 1);
-
+    const Real goldenAngle = std::numbers::pi * (3 - std::sqrt(Real{5}));
+    std::vector<bool> chosen(mesh.vertices.size(), false);
     std::vector<Vec3> points;
-    for (int i{}; i < count; i += stride)
-        points.push_back(mesh.vertices[i]);
+    for (int i = 0; i < maxPoints; ++i) {
+        const Real y = 1 - 2 * (i + Real{0.5}) / maxPoints;
+        const Real ring = std::sqrt(1 - y * y);
+        const Vec3 direction(ring * std::cos(goldenAngle * i), y, ring * std::sin(goldenAngle * i));
+
+        std::size_t furthest = 0;
+        for (std::size_t v = 1; v < mesh.vertices.size(); ++v)
+            if (mesh.vertices[v].dot(direction) > mesh.vertices[furthest].dot(direction))
+                furthest = v;
+        if (chosen[furthest]) continue;
+        chosen[furthest] = true;
+        points.push_back(mesh.vertices[furthest]);
+    }
     return points;
 }
 

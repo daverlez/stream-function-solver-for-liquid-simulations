@@ -1,11 +1,15 @@
 #include "core/io/recording.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <ctime>
 #include <fstream>
 #include <stdexcept>
 #include <utility>
 
+#include "core/grid/sampling.hpp"
+#include "core/io/ply.hpp"
 #include "core/simulation.hpp"
 
 namespace sfs {
@@ -154,16 +158,25 @@ Frame captureDynamicFields(const FluidState& state, Real time, Index step) {
     frame.fields.push_back(particleField("particles.velocity", state.particles.velocities));
     if (!state.rigidBodies.empty()) {
         frame.fields.push_back(scalarField("solidPhi", FieldLocation::Node, state.solidPhi));
-        frame.fields.push_back(scalarField("openFaceFractions", FieldLocation::Face, state.openFaceFractions));
+        frame.fields.push_back(
+            scalarField("openFaceFractions", FieldLocation::Face, state.openFaceFractions));
     }
     return frame;
 }
 
 Frame captureStaticFields(const FluidState& state) {
     Frame frame = emptyFrame(state, 0, 0);
-    frame.fields.push_back(scalarField("solidPhi", FieldLocation::Node, state.solidPhi));
-    frame.fields.push_back(
-        scalarField("openFaceFractions", FieldLocation::Face, state.openFaceFractions));
+    if (state.rigidBodies.empty()) {
+        frame.fields.push_back(scalarField("solidPhi", FieldLocation::Node, state.solidPhi));
+        frame.fields.push_back(
+            scalarField("openFaceFractions", FieldLocation::Face, state.openFaceFractions));
+    } else {
+        frame.fields.push_back(
+            scalarField("solidPhi", FieldLocation::Node, state.staticSolidPhi));
+        frame.fields.push_back(scalarField("openFaceFractions", FieldLocation::Face,
+                                           computeOpenFaceFractions(state.grid,
+                                                                    state.staticSolidPhi)));
+    }
     return frame;
 }
 
@@ -282,6 +295,15 @@ RecordingWriter::RecordingWriter(std::filesystem::path directory, Real framesPer
     std::filesystem::create_directories(m_directory / "frames");
     writeManifest(m_directory / "run.json", simulation, framesPerSecond);
     writeFrame(m_directory / "static.sfsf", captureStaticFields(simulation.state()));
+
+    const std::vector<RigidBody>& bodies = simulation.state().rigidBodies;
+    if (!bodies.empty()) {
+        std::filesystem::create_directories(m_directory / "bodies");
+        for (std::size_t body = 0; body < bodies.size(); ++body)
+            writePly(m_directory / "bodies" / ("body_" + std::to_string(body) + ".ply"),
+                     surfaceMesh(bodies[body]));
+        std::ofstream(m_directory / "bodies" / "poses.txt");
+    }
     record(simulation);
 }
 
@@ -293,6 +315,22 @@ void RecordingWriter::record(const Simulation& simulation) {
     writeFrame(framePath(m_directory, m_frameCount),
                captureDynamicFields(simulation.state(), simulation.time(),
                                     simulation.stepCount()));
+
+    const std::vector<RigidBody>& bodies = simulation.state().rigidBodies;
+    if (!bodies.empty()) {
+        const std::filesystem::path path = m_directory / "bodies" / "poses.txt";
+        std::ofstream poses(path, std::ios::app);
+        if (!poses) throw std::runtime_error("cannot write " + path.string());
+        poses.precision(9);
+        for (std::size_t body = 0; body < bodies.size(); ++body) {
+            const Vec3& center = bodies[body].centerOfMass;
+            poses << (body == 0 ? "" : " ") << center[0] << ' ' << center[1] << ' ' << center[2];
+            for (int row = 0; row < 3; ++row)
+                for (int column = 0; column < 3; ++column)
+                    poses << ' ' << bodies[body].rotation(row, column);
+        }
+        poses << '\n';
+    }
     ++m_frameCount;
 }
 
@@ -307,8 +345,6 @@ RecordingReader::RecordingReader(std::filesystem::path directory)
         const Real second = readFrame(framePath(m_directory, 1)).time;
         if (second > first) m_framesPerSecond = 1 / (second - first);
     }
-
-    m_movingObjects = readFrame(framePath(m_directory, 0)).find("solidPhi") != nullptr;
 }
 
 Real RecordingReader::load(Index frame, FluidState& state) const {
@@ -320,6 +356,21 @@ Real RecordingReader::load(Index frame, FluidState& state) const {
     state.psi.resize(0);
     applyFrame(dynamic, state);
     return dynamic.time;
+}
+
+std::filesystem::path recordingsRoot() {
+    return std::filesystem::path("output") / "recordings";
+}
+
+std::filesystem::path newRecordingDirectory(const std::string& sceneName) {
+    std::string name;
+    for (const char c : sceneName)
+        name += c == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+
+    const std::time_t now = std::time(nullptr);
+    char stamp[32];
+    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
+    return recordingsRoot() / (name + "_" + stamp);
 }
 
 }

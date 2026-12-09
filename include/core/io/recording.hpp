@@ -42,6 +42,9 @@ struct FrameField {
  *  - solidPhi              node       1 component   (static, written once per recording)
  *  - openFaceFractions     face       1 component   (static, written once per recording)
  *
+ * With rigid bodies, the static frame holds the solids that never move, and every frame holds
+ * solidPhi and openFaceFractions with the bodies where they are at that time.
+ *
  * File layout (native little-endian): "SFSF", uint32 version, int32 resolution[3], float64 cell
  * size, float64 origin[3], float64 time, int64 step, uint32 field count, then for each field:
  * uint32 name length, name bytes, uint32 location, uint32 components, uint64 count, and
@@ -80,6 +83,11 @@ void writeFrame(const std::filesystem::path& path, const Frame& frame);
  *  run.json                    human-readable description: scene, methods, frame rate, grid
  *  static.sfsf                 the fields that never change
  *  frames/frame_00000.sfsf     one file per frame, frame k at start time + k / framesPerSecond
+ *  bodies/body_0.ply           with rigid bodies: the surface of each body in its own frame
+ *                              (see surfaceMesh), written once
+ *  bodies/poses.txt            one line per frame: for each body, its center of mass (3 numbers)
+ *                              and its rotation matrix (9 numbers, row by row), separated by
+ *                              spaces; world = rotation * body + center
  *
  * The writer records frame 0 from the simulation's current state when it is created; afterwards,
  * advance the simulation to nextFrameTime() and call record() for each new frame.
@@ -103,6 +111,17 @@ private:
 };
 
 /*
+ * Where recordings go, relative to the working directory: output/recordings.
+ */
+[[nodiscard]] std::filesystem::path recordingsRoot();
+
+/*
+ * The directory for a new recording of the scene: recordingsRoot()/<name>_<YYYYMMDD-HHMMSS>, where
+ * <name> is the scene name in lower case with dashes for spaces, and the stamp is the local time.
+ */
+[[nodiscard]] std::filesystem::path newRecordingDirectory(const std::string& sceneName);
+
+/*
  * Reads a recording written by RecordingWriter. The frame rate is taken from the times of the
  * first two frames (0 if there is only one frame). load() fills a state with the static fields and
  * the given frame, and returns the frame's time. psi is cleared first, so a frame without it (the
@@ -114,7 +133,6 @@ public:
 
     [[nodiscard]] Index frameCount() const { return m_frameCount; }
     [[nodiscard]] Real framesPerSecond() const { return m_framesPerSecond; }
-    [[nodiscard]] bool hasMovingObjects() const {return m_movingObjects; }
     Real load(Index frame, FluidState& state) const;
 
 private:
@@ -122,7 +140,6 @@ private:
     Frame m_static;
     Index m_frameCount = 0;
     Real m_framesPerSecond = 0;
-    bool m_movingObjects = false;
 };
 
 }

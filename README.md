@@ -9,6 +9,10 @@ C. Wojtan, ACM TOG 34(4), SIGGRAPH 2015) for the Physically-Based Simulation cou
 - A C++20 compiler. Tested so far: Apple Clang 17 and Homebrew LLVM Clang 23 on macOS (arm64).
 - Git and an internet connection for the first configure: all dependencies are downloaded
   automatically.
+- [Git LFS](https://git-lfs.com) before cloning or pulling (`brew install git-lfs`, then
+  `git lfs install` once): the meshes of the scenes with objects, such as the couch, are stored
+  with it. Without it, Git checks out small text placeholders and those scenes fail to load. In a
+  clone made without it, run `git lfs pull` afterwards.
 - **Linux**: GLFW needs the X11 and OpenGL development packages, e.g. on Ubuntu
   `sudo apt install xorg-dev libgl-dev`.
 - **Windows**: run CMake from a *Developer PowerShell* so that Ninja finds MSVC.
@@ -66,6 +70,19 @@ Tick **Record** in the viewer's panel to save the run, 30 frames per simulated s
 `output/recordings/<scene>_<date>-<time>/` (relative to the directory the viewer was started
 from). The **Recordings** section of the panel replays them, and so does
 `sfs_app --replay RECORDING_DIRECTORY`.
+
+Long or large runs can be recorded without the viewer, into the same directory:
+
+```sh
+cd build/relwithdebinfo/bin
+./sfs_run --scene closed-tank --resolution 32 --transport flip --projector stream-function --time 6
+```
+
+`sfs_run --help` lists the options: the scene, the resolution (cells per unit length), the
+transport, the projector, `--time` to stop at a simulated time and `--max-dt`. It prints one line
+per recorded frame, with the time step, the solver iterations, the change in liquid volume and
+the time left. It stops when fewer than 5 GB are left on the disk; Ctrl-C finishes the current
+frame and stops.
 
 Rendering a recording takes two steps: `sfs_export` turns every frame into meshes (marching cubes
 on the level sets, saved as PLY files), and a Blender script renders them in the style of the

@@ -21,12 +21,13 @@ add_library(sfs_core STATIC
     surface/surface_mesh.cpp
     transport/semi_lagrangian.cpp
     transport/flip.cpp
-        geometry/mesh_sdf.cpp
+    geometry/mesh_sdf.cpp
 )
 add_library(sfs::core ALIAS sfs_core)
 
 target_include_directories(sfs_core PUBLIC ${PROJECT_SOURCE_DIR}/include)
 target_compile_features(sfs_core PUBLIC cxx_std_20)
+target_compile_definitions(sfs_core PRIVATE SFS_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 target_link_libraries(sfs_core PUBLIC Eigen3::Eigen TBB::tbb)
 target_link_libraries(sfs_core PRIVATE igl::core)
 

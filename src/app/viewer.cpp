@@ -1,9 +1,7 @@
 #include "app/viewer.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <cstddef>
-#include <ctime>
 #include <exception>
 #include <filesystem>
 #include <string>
@@ -53,19 +51,6 @@ void showCellField(polyscope::VolumeGrid* grid, const std::string& name, const V
 void showNodeField(polyscope::VolumeGrid* grid, const std::string& name, const VecX& values,
                    polyscope::DataType type) {
     grid->addNodeScalarQuantity(name, values, type)->setEnabled(true);
-}
-
-const std::filesystem::path recordingsRoot = std::filesystem::path("output") / "recordings";
-
-std::filesystem::path makeRecordingDirectory(const std::string& sceneName) {
-    std::string name;
-    for (const char c : sceneName)
-        name += c == ' ' ? '-' : static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-
-    const std::time_t now = std::time(nullptr);
-    char stamp[32];
-    std::strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", std::localtime(&now));
-    return recordingsRoot / (name + "_" + stamp);
 }
 
 }
@@ -142,6 +127,7 @@ void Viewer::drawLiveControls() {
     reset |= enumCombo("Transport", settings.transport, {"Semi-Lagrangian", "Flip"});
     reset |= enumCombo("Projector", settings.projector, {"Pressure", "StreamFunction"});
 
+    const SceneType runningScene = m_sceneType;
     bool sceneChanged =
         enumCombo("Scene", m_sceneType,
                   {"Dam break", "Dam break holes", "Sphere drop", "Air bubble", "HourGlass",
@@ -149,9 +135,15 @@ void Viewer::drawLiveControls() {
     ImGui::SliderInt("Resolution", &m_resolution, 8, 128);
     sceneChanged |= ImGui::IsItemDeactivatedAfterEdit();
 
-    if (sceneChanged)
-        m_simulation.setScene(makeScene(m_sceneType, m_resolution));
-    else if (reset)
+    if (sceneChanged) {
+        try {
+            m_simulation.setScene(makeScene(m_sceneType, m_resolution));
+            m_message.clear();
+        } catch (const std::exception& error) {
+            m_sceneType = runningScene;
+            m_message = std::string("Could not load the scene: ") + error.what();
+        }
+    } else if (reset)
         m_simulation.reset();
 
     if (reset || sceneChanged) {
@@ -307,7 +299,7 @@ void Viewer::startRecording() {
     startRun();
 
     try {
-        m_recorder.emplace(makeRecordingDirectory(m_simulation.scene().name),
+        m_recorder.emplace(newRecordingDirectory(m_simulation.scene().name),
                            m_recordingFramesPerSecond, m_simulation);
     } catch (const std::exception& error) {
         m_recorder.reset();
@@ -326,7 +318,7 @@ void Viewer::refreshRecordings() {
 
     m_recordings.clear();
     std::error_code error;
-    for (const fs::directory_entry& entry : fs::directory_iterator(recordingsRoot, error))
+    for (const fs::directory_entry& entry : fs::directory_iterator(recordingsRoot(), error))
         if (entry.is_directory(error) && fs::exists(entry.path() / "static.sfsf", error))
             m_recordings.push_back(entry.path());
 
@@ -420,12 +412,6 @@ void Viewer::registerGrids() {
                                                 toGlm(grid.nodePosition(0, 0, 0)),
                                                 toGlm(grid.nodePosition(res[0], res[1], res[2])));
 
-    // auto* solidPhi = m_fieldGrid->addNodeScalarQuantity("solid phi", state.solidPhi);
-    // solidPhi->setIsosurfaceLevel(0.0f);
-    // solidPhi->registerIsosurfaceAsMesh("solid surface")
-    //     ->setSurfaceColor({0.6f, 0.6f, 0.6f})
-    //     ->setTransparency(0.25f)
-    // ->setIgnoreSlicePlane(m_slabPlane->name, true);
     registerSolidSurfaces();
 }
 
@@ -457,7 +443,8 @@ void Viewer::updateVisualization() {
 
 void Viewer::updateHealth() {
     const FluidState& state = displayedState();
-    m_maxDivergence = maxLiquidDivergence(state);
+    m_maxDivergence =
+        m_replay ? maxLiquidDivergence(state) : m_simulation.divergenceAfterProjection();
     m_liquidVolume = liquidVolume(state);
 }
 

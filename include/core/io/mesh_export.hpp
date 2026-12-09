@@ -12,10 +12,12 @@ namespace sfs {
  * coordinates (y up):
  *
  *  meshes.json                 frame count, frame rate, cell size, domain bounds and file names
- *  solid.ply                   the solids, written once since they do not move
+ *  solid.ply                   the solids that never move, written once
  *  liquid/frame_00000.ply      the liquid surface of each frame
  *  particles/frame_00000.ply   the FLIP particles of each frame, coloured by the stream function
  *                              (see streamFunctionColors); only for recordings with particles
+ *  bodies/body_0.ply           the rigid bodies, each in its own frame, and their poses in
+ *  bodies/poses.txt            every frame, copied from the recording (see RecordingWriter)
  *
  * With smoothSurface, the liquid surface of a recording with particles is rebuilt from the
  * particles on a finer grid, as described in liquidSurfaceMesh.

@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <fstream>
 #include <stdexcept>
+#include <string>
 
 #include "core/fluid_state.hpp"
 #include "core/io/mesh_export.hpp"
@@ -22,7 +23,7 @@ std::filesystem::path framePath(const std::filesystem::path& directory, const ch
 }
 
 void writeManifest(const std::filesystem::path& path, const RecordingReader& recording,
-                   const MacGrid& grid, bool hasParticles, bool smoothSurface, bool movingSolids) {
+                   const MacGrid& grid, bool hasParticles, bool smoothSurface, int bodyCount) {
     const Vec3 low = grid.origin();
     const Vec3 high = low + grid.cellSize() * grid.resolution().cast<Real>();
     std::ofstream manifest(path);
@@ -41,8 +42,11 @@ void writeManifest(const std::filesystem::path& path, const RecordingReader& rec
              << "  \"smoothSurface\": " << (smoothSurface ? "true" : "false") << ",\n"
              << "  \"particlesPattern\": "
              << (hasParticles ? "\"particles/frame_%05d.ply\"" : "null") << ",\n"
-             << "  \"solidPattern\": "
-             << (movingSolids ? "\"solid/frame_%05d.ply\"" : "null") << "\n"
+             << "  \"bodies\": [";
+    for (int body = 0; body < bodyCount; ++body)
+        manifest << (body == 0 ? "" : ", ") << "\"bodies/body_" << body << ".ply\"";
+    manifest << "],\n"
+             << "  \"bodyPoses\": " << (bodyCount > 0 ? "\"bodies/poses.txt\"" : "null") << "\n"
              << "}\n";
 }
 
@@ -54,25 +58,33 @@ void exportMeshes(const std::filesystem::path& recordingDirectory,
     const RecordingReader recording(recordingDirectory);
     std::filesystem::create_directories(outputDirectory / "liquid");
 
+    FluidState solids;
+    applyFrame(readFrame(recordingDirectory / "static.sfsf"), solids);
+    writePly(outputDirectory / "solid.ply",
+             solidSurfaceMesh(solids, solidInsetInCells * solids.grid.cellSize()));
+
+    int bodyCount = 0;
+    const std::filesystem::path bodies = recordingDirectory / "bodies";
+    if (std::filesystem::exists(bodies / "poses.txt")) {
+        std::filesystem::create_directories(outputDirectory / "bodies");
+        const auto copy = [&](const std::string& name) {
+            std::filesystem::copy_file(bodies / name, outputDirectory / "bodies" / name,
+                                       std::filesystem::copy_options::overwrite_existing);
+        };
+        copy("poses.txt");
+        for (; std::filesystem::exists(bodies / ("body_" + std::to_string(bodyCount) + ".ply"));
+             ++bodyCount)
+            copy("body_" + std::to_string(bodyCount) + ".ply");
+    }
+
     FluidState state;
     bool hasParticles = false;
-    bool movingSolids = recording.hasMovingObjects();
-    if (movingSolids)
-        std::filesystem::create_directories(outputDirectory / "solid");
-
-
     for (Index frame = 0; frame < recording.frameCount(); ++frame) {
         recording.load(frame, state);
-        const Real inset = solidInsetInCells * state.grid.cellSize();
         if (frame == 0) {
-            writePly(outputDirectory / "solid.ply", solidSurfaceMesh(state, inset));
             hasParticles = state.particles.size() > 0;
             if (hasParticles) std::filesystem::create_directories(outputDirectory / "particles");
         }
-
-        if (movingSolids)
-            writePly(framePath(outputDirectory,"solid", frame), solidSurfaceMesh(state, inset));
-
         writePly(framePath(outputDirectory, "liquid", frame),
                  liquidSurfaceMesh(state, smoothSurface));
         if (hasParticles)
@@ -82,7 +94,7 @@ void exportMeshes(const std::filesystem::path& recordingDirectory,
     }
 
     writeManifest(outputDirectory / "meshes.json", recording, state.grid, hasParticles,
-                  smoothSurface, movingSolids);
+                  smoothSurface, bodyCount);
 }
 
 }
