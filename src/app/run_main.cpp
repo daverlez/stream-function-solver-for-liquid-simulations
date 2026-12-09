@@ -10,6 +10,7 @@
 #include <map>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "core/diagnostics.hpp"
@@ -57,6 +58,8 @@ void printUsage() {
               << "  --time SECONDS      stop once the simulation reaches this time (default 0:"
                  " never)\n"
               << "  --max-dt SECONDS    largest time step (default " << defaults.maxDt << ")\n"
+              << "  --density D         density of the free bodies, relative to the liquid\n"
+              << "                      (default: the scene's)\n"
               << "Records 30 frames per second into output/recordings/<scene>_<date>, like the\n"
               << "viewer. Ctrl-C finishes the current frame and stops.\n";
 }
@@ -85,6 +88,7 @@ int main(int argc, char** argv) {
     sfs::SceneType sceneType = sfs::SceneType::DamBreak;
     int resolution = 32;
     double stopTime = 0;
+    double density = 0;
     sfs::SimulationSettings settings;
 
     const std::vector<std::string> arguments(argv + 1, argv + argc);
@@ -112,6 +116,8 @@ int main(int argc, char** argv) {
                 valid = (resolution = std::stoi(value)) > 0;
             else if (option == "--time")
                 valid = (stopTime = std::stod(value)) >= 0;
+            else if (option == "--density")
+                valid = (density = std::stod(value)) > 0;
             else if (option == "--max-dt")
                 valid = (settings.maxDt = std::stod(value)) > 0;
             else
@@ -129,7 +135,11 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, [](int) { interrupted = true; });
 
     try {
-        sfs::Simulation simulation(settings, sfs::makeScene(sceneType, resolution));
+        sfs::Scene scene = sfs::makeScene(sceneType, resolution);
+        if (density > 0)
+            for (sfs::RigidBody& body : scene.bodies)
+                if (!body.scripted) body.density = density;
+        sfs::Simulation simulation(settings, std::move(scene));
         const sfs::Vec3i& grid = simulation.state().grid.resolution();
         sfs::RecordingWriter recording(sfs::newRecordingDirectory(simulation.scene().name),
                                        framesPerSecond, simulation);

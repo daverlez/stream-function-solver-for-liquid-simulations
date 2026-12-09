@@ -110,6 +110,7 @@ void addObj(Scene& scene, const ObjSolid& solid) {
 
     body.radius = prepared.radius;
     body.contactPoints = geometry::contactPoints(prepared.mesh);
+    body.mesh = std::make_shared<const TriangleMesh>(prepared.mesh);
     body.density = solid.density;
     body.scripted = solid.scripted;
     body.centerOfMass = solid.position;

@@ -27,4 +27,21 @@ void computeMassProperties(RigidBody& body, int samples) {
     body.inertia = body.density * inertia;
 }
 
+TriangleMesh surfaceMesh(const RigidBody& body, int samples) {
+    if (body.mesh) return *body.mesh;
+    if (body.radius <= 0) return {};
+
+    constexpr int padding = 2;
+    const Real dx = 2 * body.radius / samples;
+    const MacGrid lattice(Vec3i::Constant(samples + 2 * padding), dx,
+                          Vec3::Constant(-body.radius - padding * dx));
+    const Vec3i nodes = lattice.nodeResolution();
+    VecX values(lattice.nodeCount());
+    for (int k = 0; k < nodes[2]; ++k)
+        for (int j = 0; j < nodes[1]; ++j)
+            for (int i = 0; i < nodes[0]; ++i)
+                values[lattice.nodeIndex(i, j, k)] = body.shape(lattice.nodePosition(i, j, k));
+    return marchingCubes(lattice, values);
+}
+
 }

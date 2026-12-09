@@ -1,9 +1,11 @@
 #pragma once
 
 #include <Eigen/Geometry>
+#include <memory>
 #include <vector>
 
 #include <core/common/types.hpp>
+#include <core/surface/surface_mesh.hpp>
 
 namespace sfs {
 
@@ -13,6 +15,7 @@ struct RigidBody {
     bool scripted = false;  // If true, the solver keeps the body's velocities as given.
     Real radius = 0;
     std::vector<Vec3> contactPoints;
+    std::shared_ptr<const TriangleMesh> mesh;  // In the body frame; only for rendering.
 
     Real mass = 1;
     Eigen::Matrix<Real, 3, 3> inertia = Eigen::Matrix<Real, 3, 3>::Identity();
@@ -38,5 +41,12 @@ struct RigidBody {
  * radius keep their values.
  */
 void computeMassProperties(RigidBody& body, int samples = 48);
+
+/*
+ * The surface of the body in its own frame, for rendering: its mesh if it has one (bodies loaded
+ * from OBJ files), otherwise the zero level of its shape, meshed on samples^3 cells within its
+ * radius. Empty for a body with neither a mesh nor a radius.
+ */
+[[nodiscard]] TriangleMesh surfaceMesh(const RigidBody& body, int samples = 64);
 
 }
