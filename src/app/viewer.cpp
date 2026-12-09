@@ -412,12 +412,6 @@ void Viewer::registerGrids() {
                                                 toGlm(grid.nodePosition(0, 0, 0)),
                                                 toGlm(grid.nodePosition(res[0], res[1], res[2])));
 
-    // auto* solidPhi = m_fieldGrid->addNodeScalarQuantity("solid phi", state.solidPhi);
-    // solidPhi->setIsosurfaceLevel(0.0f);
-    // solidPhi->registerIsosurfaceAsMesh("solid surface")
-    //     ->setSurfaceColor({0.6f, 0.6f, 0.6f})
-    //     ->setTransparency(0.25f)
-    // ->setIgnoreSlicePlane(m_slabPlane->name, true);
     registerSolidSurfaces();
 }
 

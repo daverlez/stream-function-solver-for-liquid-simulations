@@ -28,7 +28,8 @@ const std::map<std::string, sfs::SceneType> scenes = {
     {"dam-break", sfs::SceneType::DamBreak},     {"dam-break-holes", sfs::SceneType::DamBreakHoles},
     {"sphere-drop", sfs::SceneType::SphereDrop}, {"air-bubble", sfs::SceneType::AirBubble},
     {"hourglass", sfs::SceneType::Hourglass},    {"oblique-dam", sfs::SceneType::ObliqueDam},
-    {"closed-tank", sfs::SceneType::ClosedTank},
+    {"closed-tank", sfs::SceneType::ClosedTank}, {"paddle", sfs::SceneType::Paddle},
+    {"box-drop", sfs::SceneType::BoxDrop},       {"couch", sfs::SceneType::Couch},
 };
 const std::map<std::string, sfs::TransportType> transports = {
     {"semi-lagrangian", sfs::TransportType::SemiLagrangian},

@@ -129,9 +129,6 @@ void Simulation::stepBy(Real dt) {
 void Simulation::reset() {
     m_state.allocate(m_scene.makeGrid());
     m_state.liquidPhi = sampleAtCells(m_state.grid, m_scene.liquid);
-    // m_state.solidPhi = sampleAtNodes(m_state.grid, m_scene.solid); // --> this two lines are now executed in updateSolids()
-    // m_state.openFaceFractions = computeOpenFaceFractions(m_state.grid, m_state.solidPhi);
-
     m_state.staticSolidPhi = sampleAtNodes(m_state.grid, m_scene.solid);
     m_state.rigidBodies = m_scene.bodies;
     for (RigidBody& body : m_state.rigidBodies) computeMassProperties(body);
@@ -147,7 +144,6 @@ void Simulation::reset() {
     m_stepCount = 0;
     m_lastDt = 0;
     m_lastProjection = {};
-
 }
 
 void Simulation::setScene(Scene scene) {

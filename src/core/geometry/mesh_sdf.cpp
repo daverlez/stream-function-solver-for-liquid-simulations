@@ -1,15 +1,14 @@
-#include <cassert>
+#include "core/geometry/mesh_sdf.hpp"
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
 
-#include <core/geometry/mesh_sdf.hpp>
 #include <igl/centroid.h>
 #include <igl/readOBJ.h>
 #include <igl/signed_distance.h>
-#include <core/geometry/mesh_sdf.hpp>
 
 namespace sfs::geometry {
 namespace {
