@@ -5,6 +5,7 @@
 
 #include "core/common/types.hpp"
 #include "core/grid/mac_grid.hpp"
+#include "core/grid/sampling.hpp"
 
 namespace sfs {
 
@@ -16,6 +17,8 @@ void FluidState::allocate(const MacGrid& newGrid) {
     openFaceFractions = VecX::Ones(grid.faceCount());
     psi.resize(0);
     particles.clear();
+
+    staticSolidPhi = VecX::Zero(grid.nodeCount());
 }
 
 Real FluidState::velocityComponentAt(int axis, Vec3 position) const {
@@ -107,6 +110,18 @@ std::vector<bool> FluidState::liquidMask(const std::vector<bool>& solidMask) con
         result[cell] = !solidMask[cell] && liquidPhi(cell) < 0;
 
     return result;
+}
+void FluidState::updateSolids() {
+    solidPhi = staticSolidPhi;
+    for (const RigidBody& body : rigidBodies) {
+        solidPhi = solidPhi.cwiseMin(
+            sampleAtNodes(grid, [&](const Vec3& p) {
+                return body.signedDistance(p);
+            })
+        );
+    }
+
+    openFaceFractions = computeOpenFaceFractions(grid, solidPhi);
 }
 
 }

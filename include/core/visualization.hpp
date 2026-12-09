@@ -18,5 +18,5 @@ struct FluidState;
  * when the projector computes no stream function, gives 0.5.
  */
 [[nodiscard]] std::vector<Vec3> streamFunctionColors(const FluidState& state);
-
+[[nodiscard]] VecX visibleLiquidPhi(const FluidState& state);
 }

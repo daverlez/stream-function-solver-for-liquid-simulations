@@ -38,5 +38,22 @@ std::vector<Vec3> streamFunctionColors(const FluidState& state) {
     }
     return colors;
 }
+VecX visibleLiquidPhi(const FluidState& state) {
+    const auto& grid = state.grid;
+    const auto& res = grid.resolution();
+    VecX phi = state.liquidPhi;
+
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) {
+                Real solid = 0;
+                for (int c = 0; c < 8; ++c)
+                    solid += state.solidPhi[grid.nodeIndex(i + (c & 1), j + ((c >> 1) & 1),
+                                                           k + (c >> 2))];
+                const Index cell = grid.cellIndex(i, j, k);
+                phi[cell] = std::max(phi[cell], -solid / 8);
+            }
+    return phi;
+}
 
 }

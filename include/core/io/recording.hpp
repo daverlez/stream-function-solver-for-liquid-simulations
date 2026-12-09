@@ -114,6 +114,7 @@ public:
 
     [[nodiscard]] Index frameCount() const { return m_frameCount; }
     [[nodiscard]] Real framesPerSecond() const { return m_framesPerSecond; }
+    [[nodiscard]] bool hasMovingObjects() const {return m_movingObjects; }
     Real load(Index frame, FluidState& state) const;
 
 private:
@@ -121,6 +122,7 @@ private:
     Frame m_static;
     Index m_frameCount = 0;
     Real m_framesPerSecond = 0;
+    bool m_movingObjects = false;
 };
 
 }

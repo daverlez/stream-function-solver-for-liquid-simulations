@@ -287,7 +287,9 @@ void StreamFunctionProjector::m_updateBasis(const MacGrid& grid,
                                            const std::vector<bool>& closedFaces) {
     m_closedFaces = closedFaces;
     m_Z = streamFunctionBasis(grid, closedFaces);
-    m_curl = curl(grid);
+
+    if (m_curl.rows() != grid.faceCount())
+        m_curl = curl(grid);
     m_curlZ = m_curl * m_Z;
     m_divergenceZ = SparseMatrix(-nodeGradient(grid).transpose()) * m_Z;
     m_regularizerWeights = regularizerWeights(grid, m_Z);

@@ -60,6 +60,8 @@ private:
     void updateVelocityArrows();
     [[nodiscard]] const FluidState& displayedState() const;
 
+    void registerSolidSurfaces();
+
     Simulation& m_simulation;
     polyscope::VolumeGrid* m_liquidGrid = nullptr;
     polyscope::VolumeGrid* m_fieldGrid = nullptr;

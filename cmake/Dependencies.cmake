@@ -23,6 +23,27 @@ block()
     FetchContent_MakeAvailable(tbb)
 endblock()
 
+block()
+    set(LIBIGL_USE_STATIC_LIBRARY OFF)
+    set(LIBIGL_BUILD_TESTS OFF)
+    set(LIBIGL_BUILD_TUTORIALS OFF)
+    set(LIBIGL_INSTALL OFF)
+    set(LIBIGL_EMBREE OFF)
+    set(LIBIGL_GLFW OFF)
+    set(LIBIGL_IMGUI OFF)
+    set(LIBIGL_OPENGL OFF)
+    set(LIBIGL_PNG OFF)
+    set(LIBIGL_COPYLEFT_CGAL OFF)
+    set(LIBIGL_COPYLEFT_TETGEN OFF)
+    set(LIBIGL_RESTRICTED_TRIANGLE OFF)
+    FetchContent_Declare(libigl
+        GIT_REPOSITORY https://github.com/libigl/libigl.git
+        GIT_TAG        v2.6.0
+        GIT_SHALLOW    TRUE
+        SYSTEM)
+    FetchContent_MakeAvailable(libigl)
+endblock()
+
 if(SFS_BUILD_APP)
     FetchContent_Declare(polyscope
         GIT_REPOSITORY https://github.com/nmwsharp/polyscope.git

@@ -3,12 +3,12 @@
 #include <functional>
 #include <string>
 
-#include "core/common/types.hpp"
+#include <core/common/types.hpp>
 #include "core/grid/mac_grid.hpp"
+#include <core/rigid_body.hpp>
+#include <filesystem>
 
 namespace sfs {
-
-using SignedDistance = std::function<Real(const Vec3&)>;
 
 /*
  * The initial conditions of the simulation, independent of the methods used to run it.
@@ -28,6 +28,8 @@ struct Scene {
     SignedDistance liquid;
     SignedDistance solid;
 
+    std::vector<RigidBody> bodies;
+
     [[nodiscard]] MacGrid makeGrid() const { return MacGrid(resolution, cellSize); }
 };
 
@@ -38,9 +40,27 @@ enum class SceneType {
     AirBubble,
     Hourglass,
     ObliqueDam,
-    ClosedTank
+    ClosedTank,
+    Paddle,
+    BoxDrop,
+    Couch
 };
 
+enum class ObjKind{Body, Obstacle};
+
+struct ObjSolid {
+    std::filesystem::path file;
+    ObjKind kind = ObjKind::Body;
+
+    Real size = 0.2;
+    Vec3 position = Vec3{0.5, 0.5, 0.5};
+    Vec3 velocity = Vec3::Zero();
+    Vec3 angularVelocity = Vec3::Zero();
+    Eigen::Matrix<Real, 3, 3> rotation = Eigen::Matrix<Real, 3, 3>::Identity();
+    Real density = 1;
+    bool scripted = false;
+};
+void addObj(Scene& scene, const ObjSolid& solid);
 /*
  * Signed distance from p to the AABB [lo, hi]: negative inside, zero on its surface, positive
  * outside.
@@ -99,6 +119,18 @@ enum class SceneType {
  * its surface is at the middle of the top row of holes, as in the paper's video.
  */
 [[nodiscard]] Scene makeClosedTankScene(int resolution = 32);
+
+[[nodiscard]] Scene makePaddleScene(int resolution = 32);
+
+/*
+ * Makes a scene enclosed in a unit cube (y-up): a free box, lighter than the liquid and slightly
+ * tilted, falls from above onto a pool, splashes and ends up floating.
+ */
+[[nodiscard]] Scene makeBoxDropScene(int resolution = 32);
+
+
+[[nodiscard]] Scene makeCouchScene(int resolution = 32);
+
 
 /*
  * Makes the scene of the given type

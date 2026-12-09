@@ -2,6 +2,7 @@
 
 #include <Eigen/Core>
 #include <Eigen/SparseCore>
+#include <functional>
 
 namespace sfs {
 
@@ -17,4 +18,5 @@ using Vec3i = Eigen::Vector3i;
 
 using SparseMatrix = Eigen::SparseMatrix<Real>;
 
+using SignedDistance = std::function<Real(const Vec3&)>;
 }

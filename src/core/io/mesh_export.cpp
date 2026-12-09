@@ -22,7 +22,7 @@ std::filesystem::path framePath(const std::filesystem::path& directory, const ch
 }
 
 void writeManifest(const std::filesystem::path& path, const RecordingReader& recording,
-                   const MacGrid& grid, bool hasParticles, bool smoothSurface) {
+                   const MacGrid& grid, bool hasParticles, bool smoothSurface, bool movingSolids) {
     const Vec3 low = grid.origin();
     const Vec3 high = low + grid.cellSize() * grid.resolution().cast<Real>();
     std::ofstream manifest(path);
@@ -40,7 +40,9 @@ void writeManifest(const std::filesystem::path& path, const RecordingReader& rec
              << "  \"liquidPattern\": \"liquid/frame_%05d.ply\",\n"
              << "  \"smoothSurface\": " << (smoothSurface ? "true" : "false") << ",\n"
              << "  \"particlesPattern\": "
-             << (hasParticles ? "\"particles/frame_%05d.ply\"" : "null") << "\n"
+             << (hasParticles ? "\"particles/frame_%05d.ply\"" : "null") << ",\n"
+             << "  \"solidPattern\": "
+             << (movingSolids ? "\"solid/frame_%05d.ply\"" : "null") << "\n"
              << "}\n";
 }
 
@@ -54,14 +56,23 @@ void exportMeshes(const std::filesystem::path& recordingDirectory,
 
     FluidState state;
     bool hasParticles = false;
+    bool movingSolids = recording.hasMovingObjects();
+    if (movingSolids)
+        std::filesystem::create_directories(outputDirectory / "solid");
+
+
     for (Index frame = 0; frame < recording.frameCount(); ++frame) {
         recording.load(frame, state);
+        const Real inset = solidInsetInCells * state.grid.cellSize();
         if (frame == 0) {
-            const Real inset = solidInsetInCells * state.grid.cellSize();
             writePly(outputDirectory / "solid.ply", solidSurfaceMesh(state, inset));
             hasParticles = state.particles.size() > 0;
             if (hasParticles) std::filesystem::create_directories(outputDirectory / "particles");
         }
+
+        if (movingSolids)
+            writePly(framePath(outputDirectory,"solid", frame), solidSurfaceMesh(state, inset));
+
         writePly(framePath(outputDirectory, "liquid", frame),
                  liquidSurfaceMesh(state, smoothSurface));
         if (hasParticles)
@@ -71,7 +82,7 @@ void exportMeshes(const std::filesystem::path& recordingDirectory,
     }
 
     writeManifest(outputDirectory / "meshes.json", recording, state.grid, hasParticles,
-                  smoothSurface);
+                  smoothSurface, movingSolids);
 }
 
 }

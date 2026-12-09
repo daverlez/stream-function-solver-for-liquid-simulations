@@ -5,7 +5,11 @@
 #include <limits>
 #include <numbers>
 
-#include "core/common/types.hpp"
+#include <Eigen/Geometry>
+
+#include <core/common/types.hpp>
+#include <core/geometry/mesh_sdf.hpp>
+#include <memory>
 
 namespace sfs {
 namespace {
@@ -81,6 +85,37 @@ Real holeSignedDistance(const Hole& hole, const Vec2& offset, Real width) {
     return offset.norm();
 }
 
+}
+
+void addObj(Scene& scene, const ObjSolid& solid) {
+    const geometry::PreparedMesh prepared = geometry::prepareMesh(
+            geometry::readObj(std::filesystem::path("output/meshes") / solid.file), solid.size);
+
+    const auto sdf = std::make_shared<const geometry::MeshSdf>(prepared.mesh, scene.cellSize / 2);
+
+    if (solid.kind == ObjKind::Obstacle) {
+        scene.solid = [previous = scene.solid, sdf, position = solid.position,
+                       rotation = solid.rotation](const Vec3& p) {
+            return std::min(previous(p), (*sdf)(rotation.transpose() * (p - position)));
+        };
+        return;
+    }
+
+    RigidBody body;
+    body.shape = [sdf](const Vec3& p) {
+        return (*sdf)(p);
+    };
+
+    body.radius = prepared.radius;
+    body.contactPoints = geometry::contactPoints(prepared.mesh);
+    body.density = solid.density;
+    body.scripted = solid.scripted;
+    body.centerOfMass = solid.position;
+    body.rotation = solid.rotation;
+    body.velocity = solid.velocity;
+    body.angularVelocity = solid.angularVelocity;
+
+    scene.bodies.push_back(body);
 }
 
 Real boxSignedDistance(const Vec3& p, const Vec3& lo, const Vec3& hi) {
@@ -262,6 +297,62 @@ Scene makeClosedTankScene(int resolution) {
     return scene;
 }
 
+Scene makePaddleScene(int resolution) {
+    Scene scene = makeClosedUnitCube("Paddle", resolution);
+    scene.liquid = [](const Vec3& p) {
+        return poolSignedDistance(p, 0.5);
+    };
+
+    const Vec3 half(0.05, 0.3, 0.15);
+    RigidBody paddle;
+    paddle.shape = [half](const Vec3& p) {
+        return boxSignedDistance(p, -half, half);
+    };
+    paddle.radius = half.norm();
+    paddle.scripted = true;
+    paddle.velocity = Vec3(0.4, 0, 0);
+    paddle.centerOfMass = Vec3(0.25, 0.45, 0.5);
+
+
+    // The 8 corners of the box, in the body frame: used for wall contact
+    for (int c = 0; c < 8; ++c)
+        paddle.contactPoints.push_back(Vec3(c & 1 ? half.x() : -half.x(),
+                                            c & 2 ? half.y() : -half.y(),
+                                            c & 4 ? half.z() : -half.z()));
+
+    scene.bodies.push_back(paddle);
+    return scene;
+}
+
+Scene makeBoxDropScene(int resolution) {
+    Scene scene = makeClosedUnitCube("Box drop", resolution);
+    scene.liquid = [](const Vec3& p) { return poolSignedDistance(p, 0.5); };
+
+    const Vec3 half(0.1, 0.06, 0.1);
+    RigidBody box;
+    box.shape = [half](const Vec3& p) { return boxSignedDistance(p, -half, half); };
+    box.radius = half.norm();
+    box.density = 0.5;
+    box.scripted = false;
+    box.centerOfMass = Vec3(0.5, 0.8, 0.5);
+    box.rotation = Eigen::AngleAxis<Real>(0.15, Vec3::UnitZ()).toRotationMatrix();
+    for (int c = 0; c < 8; ++c)
+        box.contactPoints.push_back(Vec3(c & 1 ? half.x() : -half.x(),
+                                         c & 2 ? half.y() : -half.y(),
+                                         c & 4 ? half.z() : -half.z()));
+
+    scene.bodies.push_back(box);
+    return scene;
+}
+
+Scene makeCouchScene(int resolution) {
+    Scene scene = makeClosedUnitCube("Couch", resolution);
+    scene.liquid = [](const Vec3& p) { return poolSignedDistance(p, 0.4); };
+    addObj(scene, {.file = "couch.obj", .size = 0.4,
+                   .position = Vec3(0.5, 0.75, 0.5), .density = 0.6});
+    return scene;
+}
+
 Scene makeScene(SceneType type, int resolution) {
     switch (type) {
         case SceneType::DamBreak:
@@ -278,6 +369,12 @@ Scene makeScene(SceneType type, int resolution) {
             return makeObliqueDamScene(resolution);
         case SceneType::ClosedTank:
             return makeClosedTankScene(resolution);
+        case SceneType::Paddle:
+            return makePaddleScene(resolution);
+        case SceneType::BoxDrop:
+            return makeBoxDropScene(resolution);
+        case SceneType::Couch:
+            return makeCouchScene(resolution);
     }
     return makeDamBreakScene(resolution);
 }
