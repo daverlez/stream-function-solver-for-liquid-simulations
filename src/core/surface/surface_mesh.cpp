@@ -72,6 +72,10 @@ Vec3i edgeStart(int edge) {
 constexpr int particleRefinement = 2;
 constexpr Real kernelRadiusInCells = 2;
 constexpr int solidExtrapolationPasses = 2;
+constexpr Real smoothingBandInCells = 0.25;
+constexpr int smoothingIterations = 32;
+constexpr Real smoothingWeight = 0.5;
+constexpr int smoothingLayers = 4;
 
 Real solidPhiAt(const FluidState& state, const Vec3& position) {
     const MacGrid& grid = state.grid;
@@ -142,6 +146,36 @@ VecX particleLevelSet(const std::vector<Vec3>& positions, const MacGrid& grid, R
     return phi;
 }
 
+void smoothWithinBand(const MacGrid& grid, VecX& phi, Real band, int iterations) {
+    const Vec3i& res = grid.resolution();
+    const VecX original = phi;
+    std::vector<Vec3i> active;
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i)
+                if (std::abs(phi[grid.cellIndex(i, j, k)]) < band + 2 * grid.cellSize())
+                    active.emplace_back(i, j, k);
+
+    VecX smoothed = phi;
+    for (int iteration = 0; iteration < iterations; ++iteration) {
+        for (const Vec3i& cell : active) {
+            Real sum = 0;
+            int count = 0;
+            for (int axis = 0; axis < 3; ++axis)
+                for (const int side : {-1, 1}) {
+                    const Vec3i neighbour = cell + side * Vec3i::Unit(axis);
+                    if (neighbour[axis] < 0 || neighbour[axis] >= res[axis]) continue;
+                    sum += phi[grid.cellIndex(neighbour)];
+                    ++count;
+                }
+            const Index index = grid.cellIndex(cell);
+            const Real value = phi[index] + smoothingWeight * (sum / count - phi[index]);
+            smoothed[index] = std::clamp(value, original[index] - band, original[index] + band);
+        }
+        std::swap(phi, smoothed);
+    }
+}
+
 TriangleMesh particleSurfaceMesh(const FluidState& state) {
     const Real h = state.grid.cellSize();
     const MacGrid fine(state.grid.resolution() * particleRefinement, h / particleRefinement,
@@ -155,6 +189,8 @@ TriangleMesh particleSurfaceMesh(const FluidState& state) {
             for (int i = 0; i < res[0]; ++i)
                 isSolid[fine.cellIndex(i, j, k)] = solidPhiAt(state, fine.cellCenter(i, j, k)) < 0;
     extrapolateIntoSolids(fine, isSolid, phi, solidExtrapolationPasses);
+    redistanceNearZero(fine, phi, smoothingLayers);
+    smoothWithinBand(fine, phi, smoothingBandInCells * h, smoothingIterations);
 
     return meshAtCellCentres(state, fine, std::move(phi));
 }

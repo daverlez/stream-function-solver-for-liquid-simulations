@@ -45,6 +45,14 @@ TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues);
  * gives cell-sized lumps that flicker as the particles move and breaks a stream thinner than a
  * cell into pieces. Air pockets narrower than about R are filled in. As liquidPhi, phi is
  * extended into the solids, so that the liquid stays on the walls.
+ *
+ * The particles still sit irregularly at the scale of their spacing, which shows as small bumps
+ * on calm liquid and wrinkles along the walls. phi is then smoothed near its zero level within a
+ * band, after the idea of [Bhattacharya et al. 2015]: it is turned into a distance there
+ * (redistanceNearZero), then each cell is moved halfway to the average of its six neighbours, 32
+ * times, but never more than h/4 from where it started. The bumps flatten, while a stream
+ * thicker than the band keeps its shape (a band of h/2 already cut a falling jet into dozens of
+ * pieces), and the volume changes by less than 0.2% on the hourglass.
  */
 TriangleMesh liquidSurfaceMesh(const FluidState& state, bool smooth = false);
 

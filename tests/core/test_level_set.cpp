@@ -81,6 +81,30 @@ TEST(LevelSet, RedistanceApproximatesSphereAndKeepsSigns) {
     EXPECT_LT(maxError, 0.5 * h);
 }
 
+TEST(LevelSet, RedistanceNearZeroMatchesRedistanceNearTheZeroLevel) {
+    const MacGrid grid(Vec3i::Constant(32), 1.0 / 32);
+    const Vec3 center(0.47, 0.52, 0.5);
+    const Real radius = 0.3;
+    const Real h = grid.cellSize();
+    const int layers = 3;
+
+    VecX near = sampleAtCells(grid, [&](const Vec3& p) {
+        return (p - center).squaredNorm() - radius * radius;
+    });
+    const VecX before = near;
+    VecX everywhere = near;
+    redistanceNearZero(grid, near, layers);
+    redistance(grid, everywhere);
+
+    for (Index cell = 0; cell < near.size(); ++cell) {
+        EXPECT_EQ(near[cell] < 0, before[cell] < 0);
+        if (std::abs(everywhere[cell]) < 1.5 * h)
+            EXPECT_NEAR(near[cell], everywhere[cell], 0.05 * h);
+        else if (std::abs(everywhere[cell]) > (layers + 1) * h)
+            EXPECT_EQ(std::abs(near[cell]), (layers + 1) * h);
+    }
+}
+
 TEST(LevelSet, RedistanceWithoutInterfaceLeavesPhiUnchanged) {
     const MacGrid grid(Vec3i::Constant(8), 1.0 / 8);
     VecX phi = VecX::Constant(grid.cellCount(), 3.0);
