@@ -229,57 +229,65 @@ void setBodyVelocities(FluidState& state, const VecX& velocities) {
 
 SolidMotion solidMotion(const FluidState& state, const std::vector<bool>& closedFaces) {
     const MacGrid& grid = state.grid;
-    const Index bodies = std::ssize(state.rigidBodies);
+    const std::vector<RigidBody>& bodies = state.rigidBodies;
+    const Index count = std::ssize(bodies);
+    SolidMotion motion {
+        SparseMatrix(grid.faceCount(), 6 * count),
+        SparseMatrix(grid.edgeCount(), 6 * count)
+    };
+    if (count == 0) return motion;
+
     std::vector<Eigen::Triplet<Real>> faceTriplets;
     std::vector<Eigen::Triplet<Real>> edgeTriplets;
+    std::vector<bool> fixedEdges(grid.edgeCount(), false);
 
-    for (Index n = 0; n < bodies; ++n) {
-        const RigidBody& body = state.rigidBodies[n];
+    const auto fixEdge = [&](Index n, int axis, const Vec3i& node) {
+        const Index edge = grid.edgeIndex(axis, node);
+        if (fixedEdges[edge]) return;
+        fixedEdges[edge] = true;
+        const Vec3 position = grid.edgePosition(axis, node[0], node[1], node[2]);
+        const Eigen::Matrix<Real, 3, 6> matrix =
+            rigidStreamFunction(position - bodies[n].centerOfMass);
+        for (int column = 0; column < 6; ++column)
+            edgeTriplets.emplace_back(edge, 6 * n + column, matrix(axis, column));
+    };
 
-        const auto fixEdge = [&](int axis, const Vec3i& node) {
-            const Vec3 position = grid.edgePosition(axis, node[0], node[1], node[2]);
-            const Eigen::Matrix<Real, 3, 6> matrix =
-                rigidStreamFunction(position - body.centerOfMass);
-            for (int column = 0; column < 6; ++column)
-                edgeTriplets.emplace_back(
-                    grid.edgeIndex(axis, node), 6 * n + column, matrix(axis, column));
-        };
+    for (int axis = 0; axis < 3; ++axis) {
+        const int b = (axis + 1)%3;
+        const int c = (axis + 2)%3;
+        const Vec3i faceRes = grid.faceResolution(axis);
 
-        for (int axis = 0; axis < 3; ++axis) {
-            const int b = (axis + 1)%3;
-            const int c = (axis + 2)%3;
-            const Vec3i faceRes = grid.faceResolution(axis);
+        for (int k = 0; k < faceRes[2]; ++k)
+            for (int j = 0; j < faceRes[1]; ++j)
+                for (int i = 0; i < faceRes[0]; ++i) {
+                    const Vec3 position = grid.facePosition(axis, i, j, k);
+                    Index nearest = -1;
+                    Real nearestDistance = bodyReachInCells * grid.cellSize();
+                    for (Index n = 0; n < count; ++n)
+                        if (const Real d = bodies[n].signedDistance(position);
+                            d <= nearestDistance) {
+                            nearest = n;
+                            nearestDistance = d;
+                        }
+                    if (nearest < 0) continue;
 
-            for (int k = 0; k < faceRes[2]; ++k)
-                for (int j = 0; j < faceRes[1]; ++j)
-                    for (int i = 0; i < faceRes[0]; ++i) {
-                        const Vec3 position = grid.facePosition(axis, i, j, k);
-                        if (body.signedDistance(position) > bodyReachInCells * grid.cellSize())
-                            continue;
+                    const Vec3i node(i, j, k);
+                    const Index faceIdx = grid.faceIndex(axis, node);
+                    const Vec3 relPosition = position - bodies[nearest].centerOfMass;
+                    faceTriplets.emplace_back(faceIdx, 6 * nearest + b, relPosition[c]);
+                    faceTriplets.emplace_back(faceIdx, 6 * nearest + c, -relPosition[b]);
+                    faceTriplets.emplace_back(faceIdx, 6 * nearest + 3 + axis, 1);
+                    if (!closedFaces[faceIdx]) continue;
 
-                        const Vec3i node(i, j, k);
-                        const Index faceIdx = grid.faceIndex(axis, node);
-                        const Vec3 relPosition = position - body.centerOfMass;
-                        faceTriplets.emplace_back(faceIdx, 6 * n + b, relPosition[c]);
-                        faceTriplets.emplace_back(faceIdx, 6 * n + c, -relPosition[b]);
-                        faceTriplets.emplace_back(faceIdx, 6 * n + 3 + axis, 1);
-                        if (!closedFaces[faceIdx]) continue;
-
-                        fixEdge(b, node);
-                        fixEdge(b, node + Vec3i::Unit(c));
-                        fixEdge(c, node);
-                        fixEdge(c, node + Vec3i::Unit(b));
-                    }
-        }
+                    fixEdge(nearest, b, node);
+                    fixEdge(nearest, b, node + Vec3i::Unit(c));
+                    fixEdge(nearest, c, node);
+                    fixEdge(nearest, c, node + Vec3i::Unit(b));
+                }
     }
 
-    SolidMotion motion {
-        SparseMatrix(grid.faceCount(), 6 * bodies),
-        SparseMatrix(grid.edgeCount(), 6 * bodies)
-    };
-    const auto keepLast = [](Real, Real last) { return last; };
-    motion.faceVelocity.setFromTriplets(faceTriplets.begin(), faceTriplets.end(), keepLast);
-    motion.psi.setFromTriplets(edgeTriplets.begin(), edgeTriplets.end(), keepLast);
+    motion.faceVelocity.setFromTriplets(faceTriplets.begin(), faceTriplets.end());
+    motion.psi.setFromTriplets(edgeTriplets.begin(), edgeTriplets.end());
     return motion;
 }
 

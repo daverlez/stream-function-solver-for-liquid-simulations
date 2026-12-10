@@ -43,7 +43,8 @@ enum class SceneType {
     ClosedTank,
     Paddle,
     BoxDrop,
-    Couch
+    Couch,
+    Bunny
 };
 
 enum class ObjKind{Body, Obstacle};
@@ -135,6 +136,18 @@ void addObj(Scene& scene, const ObjSolid& solid);
 
 
 [[nodiscard]] Scene makeCouchScene(int resolution = 32);
+
+/*
+ * Makes the scene of the paper's video with the Stanford bunny, in a box of 4 x 2 x 1 (x, y, z):
+ * with `resolution` cells per unit length, the grid has 4 resolution x 2 resolution x resolution
+ * cells.
+ *
+ * A column of liquid at the low-x end breaks into a pool, through two staggered rows of pillars
+ * and past eight air bubbles. At the high-x end, a scripted ramp at rest rises from the floor to
+ * the wall, out of the pool; the bunny (output/meshes/bunny.obj), heavier than the liquid, is
+ * dropped onto it where it meets the surface, and slides down into the pool.
+ */
+[[nodiscard]] Scene makeBunnyScene(int resolution = 32);
 
 
 /*

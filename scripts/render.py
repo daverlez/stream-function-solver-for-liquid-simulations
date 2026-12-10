@@ -19,7 +19,8 @@ caustics show where it shines through splashes onto the walls, but under calm wa
 more samples than path tracing can afford and average out to a flat shade.
 
 Rigid bodies (recordings of scenes with moving objects) are drawn from their own meshes, moved to
-their pose in each frame, in a matte fabric colour.
+their pose in each frame, in a matte fabric colour; those that never move, like a scripted ramp at
+rest, in the grey of the container.
 
 --view picks what is drawn: the liquid surface (default), the FLIP particles as small spheres
 coloured by the stream function, or both as in the paper's Figure 1, the particles in the half of
@@ -432,11 +433,15 @@ def main():
     setup_camera(scene, *(bounds(container) if container else domain), args.zoom)
 
     body_material = make_material("Body", BODY_COLOR, BODY_ROUGHNESS)
+    still_material = make_material("Still body", CONTAINER_COLOR, CONTAINER_ROUGHNESS)
+    body_paths = manifest.get("bodies", [])
+    poses = read_poses(args.meshes / manifest["bodyPoses"]) if body_paths else []
     bodies = []
-    for index, path in enumerate(manifest.get("bodies", [])):
-        body = import_mesh(args.meshes / path, f"Body {index}", body_material)
+    for index, path in enumerate(body_paths):
+        still = all(pose[index] == poses[0][index] for pose in poses)
+        body = import_mesh(args.meshes / path, f"Body {index}",
+                           still_material if still else body_material)
         bodies.append((body, body.matrix_world.copy()) if body else None)
-    poses = read_poses(args.meshes / manifest["bodyPoses"]) if bodies else []
     liquid_material = make_water_material() if water else \
     make_material("Liquid", LIQUID_COLOR, LIQUID_ROUGHNESS)
 

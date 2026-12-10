@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 #include <utility>
 
 namespace sfs {
@@ -20,6 +21,62 @@ Real solveEikonal(std::array<Real, 3> a, Real h) {
     const Real sum = a[0] + a[1] + a[2];
     const Real squares = a[0] * a[0] + a[1] * a[1] + a[2] * a[2] - h * h;
     return (sum + std::sqrt(std::max(Real{0}, sum * sum - 3 * squares))) / 3;
+}
+
+bool freezeInterface(const MacGrid& grid, const VecX& phi, Real far, VecX& distance,
+                     std::vector<bool>& frozen) {
+    const Vec3i& res = grid.resolution();
+    const Real h = grid.cellSize();
+    bool hasInterface = false;
+
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) {
+                const Vec3i c(i, j, k);
+                const Index cell = grid.cellIndex(c);
+                const Real phiC = phi[cell];
+
+                Real inverseSquares = 0;
+                bool onInterface = false;
+                bool touchesZero = false;
+                for (int a = 0; a < 3; ++a) {
+                    Real nearest = far;
+                    for (int step : {-1, 1}) {
+                        const Vec3i n = c + step * Vec3i::Unit(a);
+                        if (n[a] < 0 || n[a] >= res[a]) continue;
+                        const Real phiN = phi[grid.cellIndex(n)];
+                        if ((phiC < 0) == (phiN < 0)) continue;
+                        nearest = std::min(nearest, phiC / (phiC - phiN) * h);
+                    }
+                    if (nearest >= far) continue;
+                    onInterface = true;
+                    if (nearest <= 0)
+                        touchesZero = true;
+                    else
+                        inverseSquares += 1 / (nearest * nearest);
+                }
+
+                if (!onInterface) continue;
+                distance[cell] = touchesZero ? Real{0} : 1 / std::sqrt(inverseSquares);
+                frozen[cell] = true;
+                hasInterface = true;
+            }
+    return hasInterface;
+}
+
+void updateDistance(const MacGrid& grid, const Vec3i& c, VecX& distance) {
+    const Vec3i& res = grid.resolution();
+    std::array<Real, 3> nearest;
+    for (int a = 0; a < 3; ++a) {
+        nearest[a] = std::numeric_limits<Real>::max();
+        for (int step : {-1, 1}) {
+            const Vec3i n = c + step * Vec3i::Unit(a);
+            if (n[a] < 0 || n[a] >= res[a]) continue;
+            nearest[a] = std::min(nearest[a], distance[grid.cellIndex(n)]);
+        }
+    }
+    const Index cell = grid.cellIndex(c);
+    distance[cell] = std::min(distance[cell], solveEikonal(nearest, grid.cellSize()));
 }
 
 }
@@ -70,52 +127,7 @@ void redistance(const MacGrid& grid, VecX& phi) {
 
     VecX distance = VecX::Constant(phi.size(), far);
     std::vector<bool> frozen(phi.size(), false);
-    bool hasInterface = false;
-
-    for (int k = 0; k < res[2]; ++k)
-        for (int j = 0; j < res[1]; ++j)
-            for (int i = 0; i < res[0]; ++i) {
-                const Vec3i c(i, j, k);
-                const Index cell = grid.cellIndex(c);
-                const Real phiC = phi[cell];
-
-                Real inverseSquares = 0;
-                bool onInterface = false;
-                bool touchesZero = false;
-                for (int a = 0; a < 3; ++a) {
-                    Real nearest = far;
-                    for (int step : {-1, 1}) {
-                        const Vec3i n = c + step * Vec3i::Unit(a);
-                        if (n[a] < 0 || n[a] >= res[a]) continue;
-                        const Real phiN = phi[grid.cellIndex(n)];
-                        if ((phiC < 0) == (phiN < 0)) continue;
-                        nearest = std::min(nearest, phiC / (phiC - phiN) * h);
-                    }
-                    if (nearest >= far) continue;
-                    onInterface = true;
-                    if (nearest <= 0)
-                        touchesZero = true;
-                    else
-                        inverseSquares += 1 / (nearest * nearest);
-                }
-
-                if (!onInterface) continue;
-                distance[cell] = touchesZero ? Real{0} : 1 / std::sqrt(inverseSquares);
-                frozen[cell] = true;
-                hasInterface = true;
-            }
-
-    if (!hasInterface) return;
-
-    auto neighbourDistance = [&](const Vec3i& c, int a) {
-        Real best = far;
-        for (int step : {-1, 1}) {
-            const Vec3i n = c + step * Vec3i::Unit(a);
-            if (n[a] < 0 || n[a] >= res[a]) continue;
-            best = std::min(best, distance[grid.cellIndex(n)]);
-        }
-        return best;
-    };
+    if (!freezeInterface(grid, phi, far, distance, frozen)) return;
 
     for (int round = 0; round < 2; ++round)
         for (int sweep = 0; sweep < 8; ++sweep) {
@@ -128,14 +140,48 @@ void redistance(const MacGrid& grid, VecX& phi) {
                         const Vec3i c(flipI ? res[0] - 1 - ii : ii, flipJ ? res[1] - 1 - jj : jj,
                                       flipK ? res[2] - 1 - kk : kk);
                         const Index cell = grid.cellIndex(c);
-                        if (frozen[cell]) continue;
-
-                        const std::array<Real, 3> a = {neighbourDistance(c, 0),
-                                                       neighbourDistance(c, 1),
-                                                       neighbourDistance(c, 2)};
-                        distance[cell] = std::min(distance[cell], solveEikonal(a, h));
+                        if (!frozen[cell]) updateDistance(grid, c, distance);
                     }
         }
+
+    for (Index cell = 0; cell < phi.size(); ++cell)
+        phi[cell] = phi[cell] < 0 ? -distance[cell] : distance[cell];
+}
+
+void redistanceNearZero(const MacGrid& grid, VecX& phi, int layers) {
+    const Vec3i& res = grid.resolution();
+    const Real far = (layers + 1) * grid.cellSize();
+
+    VecX distance = VecX::Constant(phi.size(), far);
+    std::vector<bool> frozen(phi.size(), false);
+    if (!freezeInterface(grid, phi, far, distance, frozen)) return;
+
+    std::vector<Vec3i> band;
+    std::vector<bool> inBand = frozen;
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i)
+                if (frozen[grid.cellIndex(i, j, k)]) band.emplace_back(i, j, k);
+
+    std::size_t layerStart = 0;
+    for (int layer = 0; layer < layers; ++layer) {
+        const std::size_t layerEnd = band.size();
+        for (std::size_t b = layerStart; b < layerEnd; ++b)
+            for (int a = 0; a < 3; ++a)
+                for (int step : {-1, 1}) {
+                    const Vec3i n = band[b] + step * Vec3i::Unit(a);
+                    if (n[a] < 0 || n[a] >= res[a]) continue;
+                    const Index neighbour = grid.cellIndex(n);
+                    if (inBand[neighbour]) continue;
+                    inBand[neighbour] = true;
+                    band.push_back(n);
+                }
+        layerStart = layerEnd;
+    }
+
+    for (int round = 0; round < 2; ++round)
+        for (const Vec3i& c : band)
+            if (!frozen[grid.cellIndex(c)]) updateDistance(grid, c, distance);
 
     for (Index cell = 0; cell < phi.size(); ++cell)
         phi[cell] = phi[cell] < 0 ? -distance[cell] : distance[cell];

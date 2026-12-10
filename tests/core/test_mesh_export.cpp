@@ -9,7 +9,9 @@
 
 #include "core/io/mesh_export.hpp"
 #include "core/io/recording.hpp"
+#include "core/io/ply.hpp"
 #include "core/simulation.hpp"
+#include "core/surface/surface_mesh.hpp"
 
 namespace sfs {
 namespace {
@@ -59,6 +61,43 @@ TEST(MeshExport, WritesTheSolidOnceAndTheLiquidOfEveryFrame) {
     EXPECT_NE(manifest.find("\"framesPerSecond\": 30,"), std::string::npos);
     EXPECT_NE(manifest.find("\"domainMax\": [1, 1, 1],"), std::string::npos);
     EXPECT_NE(manifest.find("\"smoothSurface\": true,"), std::string::npos);
+
+    fs::remove_all(recording);
+}
+
+TEST(MeshExport, BlendsEachSmoothSurfaceWithTheFramesAroundIt) {
+    const fs::path recording = makeTemporaryDirectory("export_blend");
+    {
+        Simulation simulation({.transport = TransportType::Flip}, makeDamBreakScene(16));
+        RecordingWriter writer(recording, 30, simulation);
+        for (int frame = 1; frame < 7; ++frame) {
+            simulation.advanceTo(writer.nextFrameTime());
+            writer.record(simulation);
+        }
+    }
+
+    const fs::path output = recording / "meshes";
+    exportMeshes(recording, output, true);
+
+    const RecordingReader reader(recording);
+    std::vector<FluidState> states(7);
+    std::vector<VecX> phis;
+    for (Index frame = 0; frame < 7; ++frame) {
+        reader.load(frame, states[frame]);
+        phis.push_back(smoothLiquidPhi(states[frame]));
+    }
+    for (const Index frame : {0, 3, 6}) {
+        std::vector<const VecX*> window;
+        for (Index other = std::max<Index>(0, frame - 2); other <= std::min<Index>(6, frame + 2);
+             ++other)
+            window.push_back(&phis[other]);
+        const std::size_t current = static_cast<std::size_t>(frame - std::max<Index>(0, frame - 2));
+        const fs::path expected = recording / "expected.ply";
+        const Real h = states[frame].grid.cellSize();
+        writePly(expected, smoothLiquidMesh(states[frame], blendOverTime(window, current, h)));
+        const std::string name = "frame_0000" + std::to_string(frame) + ".ply";
+        EXPECT_EQ(readFile(output / "liquid" / name), readFile(expected)) << name;
+    }
 
     fs::remove_all(recording);
 }

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <numbers>
+#include <vector>
 
 #include <Eigen/Geometry>
 
@@ -29,6 +30,25 @@ Scene makeClosedUnitCube(std::string name, int resolution) {
 
 Real poolSignedDistance(const Vec3& p, Real depth) {
     return boxSignedDistance(p, Vec3::Constant(-1), Vec3(2, depth, 2));
+}
+
+std::vector<Vec3> boxEdgePoints(const Vec3& half, Real spacing) {
+    std::vector<Vec3> points;
+    for (int axis = 0; axis < 3; ++axis) {
+        const int b = (axis + 1) % 3;
+        const int c = (axis + 2) % 3;
+        const int samples = std::max(1, static_cast<int>(std::ceil(2 * half[axis] / spacing)));
+        for (int edge = 0; edge < 4; ++edge) {
+            Vec3 point;
+            point[b] = edge & 1 ? half[b] : -half[b];
+            point[c] = edge & 2 ? half[c] : -half[c];
+            for (int i = axis == 0 ? 0 : 1; i <= (axis == 0 ? samples : samples - 1); ++i) {
+                point[axis] = half[axis] * (2.0 * i / samples - 1);
+                points.push_back(point);
+            }
+        }
+    }
+    return points;
 }
 
 constexpr Real tankHeightOfWidth = 0.86;
@@ -315,13 +335,7 @@ Scene makePaddleScene(int resolution) {
     paddle.scripted = true;
     paddle.velocity = Vec3(0.4, 0, 0);
     paddle.centerOfMass = Vec3(0.25, 0.45, 0.5);
-
-
-    // The 8 corners of the box, in the body frame: used for wall contact
-    for (int c = 0; c < 8; ++c)
-        paddle.contactPoints.push_back(Vec3(c & 1 ? half.x() : -half.x(),
-                                            c & 2 ? half.y() : -half.y(),
-                                            c & 4 ? half.z() : -half.z()));
+    paddle.contactPoints = boxEdgePoints(half, scene.cellSize);
 
     scene.bodies.push_back(paddle);
     return scene;
@@ -339,10 +353,7 @@ Scene makeBoxDropScene(int resolution) {
     box.scripted = false;
     box.centerOfMass = Vec3(0.5, 0.8, 0.5);
     box.rotation = Eigen::AngleAxis<Real>(0.15, Vec3::UnitZ()).toRotationMatrix();
-    for (int c = 0; c < 8; ++c)
-        box.contactPoints.push_back(Vec3(c & 1 ? half.x() : -half.x(),
-                                         c & 2 ? half.y() : -half.y(),
-                                         c & 4 ? half.z() : -half.z()));
+    box.contactPoints = boxEdgePoints(half, scene.cellSize);
 
     scene.bodies.push_back(box);
     return scene;
@@ -353,6 +364,64 @@ Scene makeCouchScene(int resolution) {
     scene.liquid = [](const Vec3& p) { return poolSignedDistance(p, 0.4); };
     addObj(scene, {.file = "couch.obj", .size = 0.4,
                    .position = Vec3(0.5, 0.75, 0.5), .density = 0.6});
+    return scene;
+}
+
+Scene makeBunnyScene(int resolution) {
+    const Real h = 1.0 / resolution;
+    Scene scene;
+    scene.name = "Bunny";
+    scene.resolution = Vec3i(4 * resolution, 2 * resolution, resolution);
+    scene.cellSize = h;
+
+    constexpr Real level = 0.75;
+    constexpr Real pillarRadius = 0.05;
+    constexpr Real pillarTop = 1.1;
+    constexpr Real bubbleRadius = 0.1;
+    constexpr Real rampStart = 2.9;
+    constexpr Real rampTop = 1;
+
+    const Vec3 low = Vec3::Constant(h);
+    const Vec3 high = Vec3(4, 2, 1) - Vec3::Constant(h);
+    scene.solid = [=](const Vec3& p) {
+        Real solid = -boxSignedDistance(p, low, high);
+        for (int n = 0; n < 7; ++n) {
+            const Vec3 base(1.25 + 0.2 * n, -1, n % 2 == 0 ? 0.4 : 0.6);
+            const Vec3 top(base.x(), pillarTop, base.z());
+            solid = std::min(solid, cylinderSignedDistance(p, base, top, pillarRadius));
+        }
+        return solid;
+    };
+    scene.liquid = [=](const Vec3& p) {
+        Real liquid = std::min(boxSignedDistance(p, Vec3::Constant(-1), Vec3(5, level, 2)),
+                               boxSignedDistance(p, Vec3::Constant(-1), Vec3(0.9, 1.35, 2)));
+        for (int n = 0; n < 8; ++n) {
+            const bool back = n % 2 == 0;
+            const Vec3 center(1 + 0.5 * (n / 2), back ? 0.35 : 0.25, back ? 0.18 : 0.82);
+            liquid = std::max(liquid, -sphereSignedDistance(p, center, bubbleRadius));
+        }
+        return liquid;
+    };
+
+    const Vec3 foot(rampStart, 0, 0);
+    const Vec3 center((rampStart + 8) / 3, rampTop / 3, 0.5);
+    const Vec3 slope = Vec3(-rampTop, 4 - rampStart, 0).normalized();
+    RigidBody ramp;
+    ramp.shape = [=](const Vec3& q) {
+        const Vec3 p = q + center;
+        return std::max(boxSignedDistance(p, foot, Vec3(4, rampTop, 1)), slope.dot(p - foot));
+    };
+    ramp.scripted = true;
+    ramp.centerOfMass = center;
+    for (const Real z : {0.0, 1.0})
+        for (const Vec3& corner : {Vec3(rampStart, 0, z), Vec3(4, 0, z), Vec3(4, rampTop, z)}) {
+            ramp.contactPoints.push_back(corner - center);
+            ramp.radius = std::max(ramp.radius, (corner - center).norm());
+        }
+    scene.bodies.push_back(ramp);
+
+    addObj(scene, {.file = "bunny.obj", .size = 0.5, .position = Vec3(3.55, 1.15, 0.5),
+                   .density = 1.5});
     return scene;
 }
 
@@ -378,6 +447,8 @@ Scene makeScene(SceneType type, int resolution) {
             return makeBoxDropScene(resolution);
         case SceneType::Couch:
             return makeCouchScene(resolution);
+        case SceneType::Bunny:
+            return makeBunnyScene(resolution);
     }
     return makeDamBreakScene(resolution);
 }

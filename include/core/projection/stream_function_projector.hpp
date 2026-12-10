@@ -66,6 +66,9 @@ Eigen::Matrix<Real, 3, 6> rigidStreamFunction(const Vec3& relPosition);
  *                      or closer than 0.75h (constexpr in .cpp) to it; 0 on other faces.
  *  * psi               rigid stream function of the body on the four edges around those of
  *                      such faces, so that the curl of psi is faceVelocity there; 0 on other edges.
+ *
+ * A face within reach of several bodies moves with the nearest one, and an edge around closed faces
+ * of several bodies with the first of them, so that their velocities never add up.
  */
 struct SolidMotion {
     SparseMatrix faceVelocity;

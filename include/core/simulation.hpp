@@ -73,13 +73,16 @@ private:
     void applyBodyForces(Real dt);
 
     /*
-     * Moves the bodies by their velocities, then handles contacts with the static solids. A point
-     * of a body (its contact points, or the point of its bounding sphere nearest the wall) touches
-     * a wall within 1.5 cells of it: the body is pushed back to that distance, and each touching
-     * point that moves toward the wall gets an inelastic collision with Coulomb friction, applied
-     * to the velocity and the spin through the body's mass and inertia, a few times over all
-     * points so that a body resting on several of them stays put. Scripted bodies only lose their
-     * velocity toward the wall.
+     * Moves the bodies by their velocities, then handles their contacts with each other and with
+     * the static solids. A point of a body (its contact points, or the point of its bounding
+     * sphere nearest the other solid) touches another body or a wall within 1.5 cells of it, so
+     * that the projector always finds liquid between two solids that move apart. The deepest
+     * touching point pushes the bodies back to that distance, shared by their inverse masses, and
+     * each touching point where they move toward each other gets an inelastic collision with
+     * Coulomb friction, applied to the velocities and the spins through the masses and inertias,
+     * a few times over all points so that bodies resting on several of them stay put. Scripted
+     * bodies weigh as if infinitely heavy against free ones; against walls they only stop moving
+     * into them, so one at rest may overlap the static solids.
      */
     void moveBodies(Real dt);
 

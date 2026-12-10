@@ -34,4 +34,12 @@ void extrapolateIntoSolids(const MacGrid& grid, const std::vector<bool>& isSolid
  */
 void redistance(const MacGrid& grid, VecX& phi);
 
+/*
+ * Like redistance, but only near the zero level, for when nothing farther matters: the cells of
+ * step 1 and the `layers` layers of face neighbours around them get the distance, filled layer by
+ * layer outwards (twice), and all other cells get (layers + 1) h, with their sign kept. Its cost
+ * grows with the area of the zero level, not with the size of the grid.
+ */
+void redistanceNearZero(const MacGrid& grid, VecX& phi, int layers);
+
 }
