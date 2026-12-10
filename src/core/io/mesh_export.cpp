@@ -1,7 +1,9 @@
 #include <cstdio>
+#include <deque>
 #include <fstream>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 #include "core/fluid_state.hpp"
 #include "core/io/mesh_export.hpp"
@@ -77,23 +79,46 @@ void exportMeshes(const std::filesystem::path& recordingDirectory,
             copy("body_" + std::to_string(bodyCount) + ".ply");
     }
 
-    FluidState state;
+    struct LoadedFrame {
+        FluidState state;
+        VecX smoothPhi;
+    };
+    std::deque<LoadedFrame> window;
+    Index nextToLoad = 0;
     bool hasParticles = false;
-    for (Index frame = 0; frame < recording.frameCount(); ++frame) {
-        recording.load(frame, state);
-        if (frame == 0) {
-            hasParticles = state.particles.size() > 0;
-            if (hasParticles) std::filesystem::create_directories(outputDirectory / "particles");
+    const Index frameCount = recording.frameCount();
+    for (Index frame = 0; frame < frameCount; ++frame) {
+        for (; nextToLoad < frameCount && nextToLoad <= frame + surfaceBlendRadius; ++nextToLoad) {
+            LoadedFrame& loaded = window.emplace_back();
+            recording.load(nextToLoad, loaded.state);
+            if (nextToLoad == 0) {
+                hasParticles = loaded.state.particles.size() > 0;
+                if (hasParticles)
+                    std::filesystem::create_directories(outputDirectory / "particles");
+            }
+            if (hasParticles)
+                writePly(framePath(outputDirectory, "particles", nextToLoad),
+                         loaded.state.particles.positions, streamFunctionColors(loaded.state));
+            if (smoothSurface && hasParticles) loaded.smoothPhi = smoothLiquidPhi(loaded.state);
         }
-        writePly(framePath(outputDirectory, "liquid", frame),
-                 liquidSurfaceMesh(state, smoothSurface));
-        if (hasParticles)
-            writePly(framePath(outputDirectory, "particles", frame), state.particles.positions,
-                     streamFunctionColors(state));
-        if (onFrame) onFrame(frame + 1, recording.frameCount());
+
+        const std::size_t current = window.size() - static_cast<std::size_t>(nextToLoad - frame);
+        const FluidState& state = window[current].state;
+        if (smoothSurface && hasParticles) {
+            std::vector<const VecX*> neighbours;
+            for (const LoadedFrame& loaded : window) neighbours.push_back(&loaded.smoothPhi);
+            writePly(framePath(outputDirectory, "liquid", frame),
+                     smoothLiquidMesh(state, blendOverTime(neighbours, current,
+                                                           state.grid.cellSize())));
+        } else {
+            writePly(framePath(outputDirectory, "liquid", frame), liquidSurfaceMesh(state));
+        }
+        if (onFrame) onFrame(frame + 1, frameCount);
+
+        if (current == surfaceBlendRadius) window.pop_front();
     }
 
-    writeManifest(outputDirectory / "meshes.json", recording, state.grid, hasParticles,
+    writeManifest(outputDirectory / "meshes.json", recording, solids.grid, hasParticles,
                   smoothSurface, bodyCount);
 }
 

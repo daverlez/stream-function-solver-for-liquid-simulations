@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <utility>
@@ -75,6 +76,8 @@ constexpr Real smoothingBandInCells = 0.25;
 constexpr int smoothingIterations = 32;
 constexpr Real smoothingWeight = 0.5;
 constexpr int smoothingLayers = 4;
+constexpr std::array<Real, 2 * surfaceBlendRadius + 1> blendWeights{1, 4, 6, 4, 1};
+constexpr Real blendBoundInCells = 0.25;
 
 Real solidPhiAt(const FluidState& state, const Vec3& position) {
     const MacGrid& grid = state.grid;
@@ -194,16 +197,9 @@ std::vector<Vec3> withMirrorImages(const FluidState& state, Real reach) {
     return positions;
 }
 
-TriangleMesh particleSurfaceMesh(const FluidState& state) {
-    const Real h = state.grid.cellSize();
-    const MacGrid fine(state.grid.resolution() * particleRefinement, h / particleRefinement,
-                       state.grid.origin());
-    const Real kernelRadius = kernelRadiusInCells * h;
-    VecX phi = particleLevelSet(withMirrorImages(state, kernelRadius), fine, kernelRadius);
-    redistanceNearZero(fine, phi, smoothingLayers);
-    smoothWithinBand(fine, phi, smoothingBandInCells * h, smoothingIterations);
-
-    return meshAtCellCentres(state, fine, std::move(phi));
+MacGrid fineGrid(const MacGrid& grid) {
+    return MacGrid(grid.resolution() * particleRefinement, grid.cellSize() / particleRefinement,
+                   grid.origin());
 }
 
 }
@@ -251,8 +247,40 @@ TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues) {
     return mesh;
 }
 
+VecX smoothLiquidPhi(const FluidState& state) {
+    const Real h = state.grid.cellSize();
+    const MacGrid fine = fineGrid(state.grid);
+    const Real kernelRadius = kernelRadiusInCells * h;
+    VecX phi = particleLevelSet(withMirrorImages(state, kernelRadius), fine, kernelRadius);
+    redistanceNearZero(fine, phi, smoothingLayers);
+    smoothWithinBand(fine, phi, smoothingBandInCells * h, smoothingIterations);
+    return phi;
+}
+
+TriangleMesh smoothLiquidMesh(const FluidState& state, VecX phi) {
+    return meshAtCellCentres(state, fineGrid(state.grid), std::move(phi));
+}
+
+VecX blendOverTime(const std::vector<const VecX*>& frames, std::size_t current, Real cellSize) {
+    const VecX& centre = *frames[current];
+    VecX sum = VecX::Zero(centre.size());
+    Real total = 0;
+    for (std::size_t frame = 0; frame < frames.size(); ++frame) {
+        const Real weight = blendWeights[frame + surfaceBlendRadius - current];
+        sum += weight * *frames[frame];
+        total += weight;
+    }
+    const Real bound = blendBoundInCells * cellSize;
+    return (sum / total)
+        .array()
+        .max(centre.array() - bound)
+        .min(centre.array() + bound)
+        .matrix();
+}
+
 TriangleMesh liquidSurfaceMesh(const FluidState& state, bool smooth) {
-    if (smooth && state.particles.size() > 0) return particleSurfaceMesh(state);
+    if (smooth && state.particles.size() > 0)
+        return smoothLiquidMesh(state, smoothLiquidPhi(state));
     return meshAtCellCentres(state, state.grid, state.liquidPhi);
 }
 

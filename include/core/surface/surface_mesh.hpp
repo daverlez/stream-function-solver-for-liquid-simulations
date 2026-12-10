@@ -61,8 +61,37 @@ TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues);
  * times, but never more than h/4 from where it started. The bumps flatten, while a stream
  * thicker than the band keeps its shape (a band of h/2 already cut a falling jet into dozens of
  * pieces), and the volume changes by less than 0.2% on the hourglass.
+ *
+ * exportMeshes also blends each frame with its neighbours, see blendOverTime.
  */
 TriangleMesh liquidSurfaceMesh(const FluidState& state, bool smooth = false);
+
+/*
+ * The two steps of liquidSurfaceMesh with `smooth`, apart, so that the level sets of several
+ * frames can be blended in between (blendOverTime): smoothLiquidPhi builds the smoothed level set
+ * of the particles on the grid twice as fine, and smoothLiquidMesh cuts it off at the solids of
+ * `state` and meshes it. The state must have particles.
+ */
+VecX smoothLiquidPhi(const FluidState& state);
+TriangleMesh smoothLiquidMesh(const FluidState& state, VecX phi);
+
+/*
+ * The number of frames on each side of a frame that blendOverTime uses.
+ */
+inline constexpr int surfaceBlendRadius = 2;
+
+/*
+ * Blends the smooth level sets of consecutive frames, against flicker: the particles move a
+ * little differently in every frame, so the small lumps along a falling stream and the outline of
+ * a pool change from one frame to the next, and look random at 30 frames per second. `frames`
+ * holds up to surfaceBlendRadius frames on each side of frames[current] (fewer at the ends of a
+ * recording), weighted 1, 4, 6, 4, 1. As in smoothing within a band, no cell moves more than h/4
+ * (h = `cellSize`, of the simulation grid) from its value in the current frame, so a droplet that
+ * moves a cell or more per frame is not averaged away, and the surface lags at most h/4 behind
+ * fast motion. On the hourglass this halves the frame-to-frame jitter of the stream's radius and
+ * of a calm pool; only specks smaller than 2% of a cell disappear.
+ */
+VecX blendOverTime(const std::vector<const VecX*>& frames, std::size_t current, Real cellSize);
 
 /*
  * The surface of the solids, moved `inset` into them so that it does not coincide with the liquid

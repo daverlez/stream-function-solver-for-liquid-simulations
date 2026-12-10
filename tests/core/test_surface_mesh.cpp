@@ -153,6 +153,26 @@ TEST(SurfaceMesh, SmoothSurfaceOfAPoolStaysLevelUpToTheWalls) {
     EXPECT_NEAR(besideWalls / besideWallsCount, middle / middleCount, 0.1 * h);
 }
 
+TEST(SurfaceMesh, BlendOverTimeAveragesJitterButStaysNearTheCurrentFrame) {
+    const Real h = 0.1;
+    std::vector<VecX> frames;
+    for (int frame = 0; frame < 5; ++frame) {
+        VecX phi(2);
+        phi[0] = 0.3 + (frame % 2 == 0 ? 0.1 : -0.1) * h;
+        phi[1] = frame == 2 ? -0.5 * h : 2 * h;
+        frames.push_back(phi);
+    }
+    std::vector<const VecX*> window;
+    for (const VecX& phi : frames) window.push_back(&phi);
+
+    const VecX blended = blendOverTime(window, 2, h);
+    EXPECT_NEAR(blended[0], 0.3, 1e-12);
+    EXPECT_NEAR(blended[1], -0.25 * h, 1e-12);
+
+    const VecX first = blendOverTime({window[2], window[3], window[4]}, 0, h);
+    EXPECT_NEAR(first[0], 0.3 + (6 - 4 + 1) / 11.0 * 0.1 * h, 1e-12);
+}
+
 TEST(SurfaceMesh, SolidMeshIsInsetAndFacesTheFluid) {
     const FluidState state = makeState(makeDamBreakScene(32));
     const Real h = state.grid.cellSize();
