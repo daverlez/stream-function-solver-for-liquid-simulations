@@ -43,8 +43,16 @@ TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues);
  * surface of a flat pool where its particles end. A lone particle becomes a sphere of radius h/2,
  * as in ParticleSurface. liquidPhi samples spheres of radius h/2 only at the cell centres, which
  * gives cell-sized lumps that flicker as the particles move and breaks a stream thinner than a
- * cell into pieces. Air pockets narrower than about R are filled in. As liquidPhi, phi is
- * extended into the solids, so that the liquid stays on the walls.
+ * cell into pieces. Air pockets narrower than about R are filled in.
+ *
+ * Next to a wall, xbar only sees particles on the liquid side, which pulls the surface away
+ * from the wall and makes it noisy there: the line where the liquid meets the glass came out
+ * ragged. As for walls in SPH, every particle closer than R to a solid is also mirrored across
+ * it, along the gradient of solidPhi, so that the surface meets the walls at a right angle and
+ * phi reaches into the solids, as liquidPhi does. An image that lands less than half as deep in
+ * the solid as its particle is far from it is dropped: the wall is too thin or bends too much
+ * there, and the image could show through on the other side. At an edge between two walls a
+ * particle is mirrored across the nearer one only, so the surface still dips a little there.
  *
  * The particles still sit irregularly at the scale of their spacing, which shows as small bumps
  * on calm liquid and wrinkles along the walls. phi is then smoothed near its zero level within a

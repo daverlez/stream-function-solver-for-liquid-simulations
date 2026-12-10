@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <map>
 #include <numbers>
+#include <random>
 #include <utility>
 
 #include "core/fluid_state.hpp"
@@ -106,6 +107,50 @@ TEST(SurfaceMesh, LiquidMeshIsClosedAndStopsAtTheWalls) {
     const auto [low, high] = bounds(mesh);
     EXPECT_LT((low - Vec3::Constant(h)).cwiseAbs().maxCoeff(), 1e-9);
     EXPECT_LT((high - Vec3(0.4, 0.6, 1 - h)).cwiseAbs().maxCoeff(), 1e-9);
+}
+
+TEST(SurfaceMesh, SmoothSurfaceOfAPoolStaysLevelUpToTheWalls) {
+    FluidState state = makeState(makeDamBreakScene(32));
+    const Real h = state.grid.cellSize();
+    const Vec3i& res = state.grid.resolution();
+    const Real level = 0.3;
+    std::mt19937 random(1);
+    std::uniform_real_distribution<Real> jitter(-0.125, 0.125);
+    for (int k = 1; k < res[2] - 1; ++k)
+        for (int j = 1; j < res[1] - 1; ++j)
+            for (int i = 1; i < res[0] - 1; ++i)
+                for (int corner = 0; corner < 8; ++corner) {
+                    Vec3 position = state.grid.origin();
+                    for (int a = 0; a < 3; ++a)
+                        position[a] += h * (Vec3i(i, j, k)[a] + 0.25 + 0.5 * ((corner >> a) & 1) +
+                                            jitter(random));
+                    if (position.y() < level) state.particles.positions.push_back(position);
+                }
+    const TriangleMesh mesh = liquidSurfaceMesh(state, true);
+
+    EXPECT_TRUE(isClosed(mesh));
+    const Real exact = (level - h) * (1 - 2 * h) * (1 - 2 * h);
+    EXPECT_NEAR(enclosedVolume(mesh), exact, 0.03 * exact);
+
+    Real middle = 0;
+    Real besideWalls = 0;
+    int middleCount = 0;
+    int besideWallsCount = 0;
+    for (const Vec3& vertex : mesh.vertices) {
+        if (vertex.y() < level - 2 * h) continue;
+        const Real fromWall =
+            std::min({vertex.x() - h, 1 - h - vertex.x(), vertex.z() - h, 1 - h - vertex.z()});
+        if (fromWall > 3 * h) {
+            middle += vertex.y();
+            ++middleCount;
+        } else if (fromWall > 0.2 * h && fromWall < h) {
+            besideWalls += vertex.y();
+            ++besideWallsCount;
+        }
+    }
+    ASSERT_GT(middleCount, 0);
+    ASSERT_GT(besideWallsCount, 0);
+    EXPECT_NEAR(besideWalls / besideWallsCount, middle / middleCount, 0.1 * h);
 }
 
 TEST(SurfaceMesh, SolidMeshIsInsetAndFacesTheFluid) {

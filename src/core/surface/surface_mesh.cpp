@@ -71,7 +71,6 @@ Vec3i edgeStart(int edge) {
 
 constexpr int particleRefinement = 2;
 constexpr Real kernelRadiusInCells = 2;
-constexpr int solidExtrapolationPasses = 2;
 constexpr Real smoothingBandInCells = 0.25;
 constexpr int smoothingIterations = 32;
 constexpr Real smoothingWeight = 0.5;
@@ -176,19 +175,31 @@ void smoothWithinBand(const MacGrid& grid, VecX& phi, Real band, int iterations)
     }
 }
 
+std::vector<Vec3> withMirrorImages(const FluidState& state, Real reach) {
+    std::vector<Vec3> positions = state.particles.positions;
+    const Real step = state.grid.cellSize() / 4;
+    for (const Vec3& particle : state.particles.positions) {
+        const Real distance = solidPhiAt(state, particle);
+        if (distance <= 0 || distance >= reach) continue;
+        Vec3 gradient;
+        for (int axis = 0; axis < 3; ++axis) {
+            const Vec3 offset = step * Vec3::Unit(axis);
+            gradient[axis] =
+                solidPhiAt(state, particle + offset) - solidPhiAt(state, particle - offset);
+        }
+        if (gradient.squaredNorm() == 0) continue;
+        const Vec3 image = particle - 2 * distance * gradient.normalized();
+        if (solidPhiAt(state, image) < -distance / 2) positions.push_back(image);
+    }
+    return positions;
+}
+
 TriangleMesh particleSurfaceMesh(const FluidState& state) {
     const Real h = state.grid.cellSize();
     const MacGrid fine(state.grid.resolution() * particleRefinement, h / particleRefinement,
                        state.grid.origin());
-    const Vec3i& res = fine.resolution();
-    VecX phi = particleLevelSet(state.particles.positions, fine, kernelRadiusInCells * h);
-
-    std::vector<bool> isSolid(fine.cellCount());
-    for (int k = 0; k < res[2]; ++k)
-        for (int j = 0; j < res[1]; ++j)
-            for (int i = 0; i < res[0]; ++i)
-                isSolid[fine.cellIndex(i, j, k)] = solidPhiAt(state, fine.cellCenter(i, j, k)) < 0;
-    extrapolateIntoSolids(fine, isSolid, phi, solidExtrapolationPasses);
+    const Real kernelRadius = kernelRadiusInCells * h;
+    VecX phi = particleLevelSet(withMirrorImages(state, kernelRadius), fine, kernelRadius);
     redistanceNearZero(fine, phi, smoothingLayers);
     smoothWithinBand(fine, phi, smoothingBandInCells * h, smoothingIterations);
 
