@@ -233,7 +233,11 @@ void NarrowBandFlip::beforeProjection(FluidState& state, Real dt) {
         const Index offset = grid.faceOffset(axis);
         for (Index idx = 0; idx < numer.size(); idx++) {
             valid[offset + idx] = denom[idx] > m_eps;
-            state.u(offset + idx) = valid[offset + idx] ? numer[idx] / denom[idx] : newU[offset + idx];
+            Real u_face = newU[offset + idx];
+            if (valid[offset + idx]) {
+                u_face = (numer[idx] + m_w_smooth * u_face) / (denom[idx] + m_w_smooth);
+            } 
+            state.u(offset + idx) = u_face;
         }
 
         // mark low or high faces on axis that are liquid as valid 

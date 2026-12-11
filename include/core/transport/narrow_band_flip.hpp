@@ -20,6 +20,8 @@ public:
 
     static constexpr Real m_separation{0.3};
 
+    static constexpr Real m_w_smooth{0.1};
+
 private:
 
     VecX m_uOld;
