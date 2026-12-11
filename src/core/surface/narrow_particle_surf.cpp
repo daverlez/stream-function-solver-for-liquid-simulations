@@ -90,7 +90,7 @@ void NarrowParticleSurface::update(FluidState& state, Real dt) {
     for (std::size_t n = 0; n < particles.size(); n++) {
         Vec3 posn = particles.positions[n];
         Vec3 vel = particles.velocities[n];
-        if (trilinearInter(posn, state.liquidPhi, grid) >= -m_band_width * h) {
+        if (trilinearInter(posn, state.liquidPhi, grid) >= -(m_band_width + m_margin) * h) {
             // build new struct here 
             newPos.push_back(posn);
             newVel.push_back(vel);

@@ -17,7 +17,9 @@ public:
 
     static constexpr Real m_loneParticleDepth{0.1};
 
-    static constexpr Real m_band_width{1};
+    static constexpr Real m_band_width{2};
+
+    static constexpr Real m_margin{1};
 
 private:
     Real m_prevDt = 0;
