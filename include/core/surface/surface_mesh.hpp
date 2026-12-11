@@ -100,4 +100,6 @@ VecX blendOverTime(const std::vector<const VecX*>& frames, std::size_t current, 
  */
 TriangleMesh solidSurfaceMesh(const FluidState& state, Real inset);
 
+static constexpr Real m_offset{1};
+
 }

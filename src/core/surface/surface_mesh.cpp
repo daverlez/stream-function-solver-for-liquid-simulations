@@ -8,6 +8,7 @@
 #include "core/fluid_state.hpp"
 #include "core/surface/level_set.hpp"
 #include "core/surface/surface_mesh.hpp"
+#include "core/grid/interpolation.hpp"
 
 namespace sfs {
 namespace {
@@ -250,8 +251,17 @@ TriangleMesh marchingCubes(const MacGrid& lattice, const VecX& nodeValues) {
 VecX smoothLiquidPhi(const FluidState& state) {
     const Real h = state.grid.cellSize();
     const MacGrid fine = fineGrid(state.grid);
+    const Vec3i& res = fine.resolution();
     const Real kernelRadius = kernelRadiusInCells * h;
     VecX phi = particleLevelSet(withMirrorImages(state, kernelRadius), fine, kernelRadius);
+    for (int k = 0; k < res[2]; ++k)
+        for (int j = 0; j < res[1]; ++j)
+            for (int i = 0; i < res[0]; ++i) {
+                Vec3 x = fine.cellCenter(i, j, k);
+                Real gridPhi = trilinearInter(x, state.liquidPhi, state.grid);
+                Real shrunk = gridPhi + m_offset * h;
+                phi[fine.cellIndex(i, j, k)] = std::min(phi[fine.cellIndex(i, j, k)], shrunk);
+            }
     redistanceNearZero(fine, phi, smoothingLayers);
     smoothWithinBand(fine, phi, smoothingBandInCells * h, smoothingIterations);
     return phi;
